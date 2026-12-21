@@ -1,10 +1,10 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Depends
+from fastapi import FastAPI, Depends, HTTPException
 from sqlmodel import Session, select
 
 from .database import init_db, get_session
-from .models import Employee, EmployeeCreate, EmployeeRead
+from .models import Employee, EmployeeCreate, EmployeeRead, EmployeeUpdate
 
 
 # lifespan — код, который выполняется при СТАРТЕ приложения (и при остановке).
@@ -42,3 +42,49 @@ def create_employee(data: EmployeeCreate, session: Session = Depends(get_session
 def list_employees(session: Session = Depends(get_session)):
     employees = session.exec(select(Employee)).all()  # SELECT * FROM employee
     return employees
+
+
+# ПОЛУЧИТЬ одного сотрудника по id.
+# employee_id берётся из URL (path-параметр). session.get(Model, pk) — быстрый
+# способ достать запись по первичному ключу (SELECT ... WHERE id = ?).
+@app.get("/employees/{employee_id}", response_model=EmployeeRead)
+def get_employee(employee_id: int, session: Session = Depends(get_session)):
+    employee = session.get(Employee, employee_id)
+    if employee is None:
+        # Нет такой записи -> отвечаем честным 404, а не пустотой.
+        raise HTTPException(status_code=404, detail="Employee not found")
+    return employee
+
+
+# ЧАСТИЧНО ОБНОВИТЬ сотрудника (PATCH).
+# Принимаем EmployeeUpdate (все поля Optional). exclude_unset=True => берём
+# только те поля, которые клиент реально прислал, и накатываем их на запись.
+@app.patch("/employees/{employee_id}", response_model=EmployeeRead)
+def update_employee(
+    employee_id: int,
+    data: EmployeeUpdate,
+    session: Session = Depends(get_session),
+):
+    employee = session.get(Employee, employee_id)
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Employee not found")
+
+    update_fields = data.model_dump(exclude_unset=True)  # только присланные поля
+    for key, value in update_fields.items():
+        setattr(employee, key, value)                    # employee.<key> = value
+
+    session.add(employee)
+    session.commit()
+    session.refresh(employee)
+    return employee
+
+
+# УДАЛИТЬ сотрудника. Успех -> 204 No Content (тело ответа пустое).
+@app.delete("/employees/{employee_id}", status_code=204)
+def delete_employee(employee_id: int, session: Session = Depends(get_session)):
+    employee = session.get(Employee, employee_id)
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    session.delete(employee)
+    session.commit()
+    # Ничего не возвращаем: при 204 тело должно быть пустым.
