@@ -1,0 +1,9 @@
+# Что НЕ копировать в образ (аналог .gitignore, но для docker build).
+# Меньше мусора -> легче и быстрее сборка, нет утечки локальных данных.
+.venv/
+__pycache__/
+*.pyc
+hrm.db
+tests/
+.pytest_cache/
+pytest.ini

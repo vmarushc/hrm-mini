@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react'
 import './App.css'
 
-// Адрес нашего бэкенда. Вынесен в константу, чтобы менять в одном месте.
-const API = 'http://localhost:8000'
+// Относительный путь: фронт и API живут на одном origin.
+// В деве Vite проксирует /api на localhost:8000 (см. vite.config.js),
+// в проде то же делает nginx (см. frontend/nginx.conf). CORS не нужен.
+const API = '/api'
 
 // Пустая форма — используем и для начального состояния, и для сброса после отправки.
 const EMPTY_FORM = { full_name: '', email: '', position: '', department: '' }

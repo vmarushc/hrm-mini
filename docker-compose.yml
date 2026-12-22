@@ -1,0 +1,44 @@
+# docker-compose поднимает весь проект (БД + бэкенд + фронт) одной командой:
+#   docker compose up --build
+# Переменные (${...}) берутся из файла .env рядом (см. .env.example).
+
+services:
+  # ── База данных: PostgreSQL ────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      # Именованный volume: данные БД переживают пересоздание контейнера.
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Проверяем готовность БД, чтобы бэкенд стартовал только когда она готова.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Бэкенд: FastAPI ────────────────────────────────────────────────────────
+  backend:
+    build: ./backend          # собрать образ из backend/Dockerfile
+    environment:
+      # Хост БД — "db" (имя сервиса выше), резолвится внутри сети compose.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    depends_on:
+      db:
+        condition: service_healthy   # ждать, пока healthcheck БД не станет ok
+    ports:
+      - "8000:8000"           # опубликовать для доступа к Swagger (/docs) напрямую
+
+  # ── Фронтенд: nginx со статикой React + прокси /api ───────────────────────
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"             # открыть приложение на http://localhost:8080
+
+volumes:
+  pgdata:                     # объявление именованного volume для БД
