@@ -14,6 +14,7 @@ from .config import ADMIN_EMAIL, ADMIN_PASSWORD
 from .auth import router as auth_router, get_current_user, require_role
 from .users import router as users_router
 from .teams import router as teams_router
+from .recruitment import router as recruitment_router
 
 
 # bootstrap_admin — решает "проблему первого пользователя": если в базе ещё нет
@@ -55,6 +56,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(teams_router)
+app.include_router(recruitment_router)
 
 
 @app.get("/")

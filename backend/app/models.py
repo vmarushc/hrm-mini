@@ -134,3 +134,72 @@ class UserRead(SQLModel):
     email: str
     role: Role
     employee_id: Optional[int] = None
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Найм (recruitment / ATS)
+# ──────────────────────────────────────────────────────────────────────────
+
+class VacancyStatus(str, enum.Enum):
+    open = "open"       # идёт набор
+    closed = "closed"   # закрыта
+
+
+# Этапы воронки кандидата.
+class CandidateStage(str, enum.Enum):
+    applied = "applied"        # откликнулся
+    screening = "screening"    # первичный отбор
+    interview = "interview"    # интервью
+    offer = "offer"            # сделан оффер
+    hired = "hired"            # нанят (станет сотрудником)
+    rejected = "rejected"      # отказ
+
+
+class VacancyBase(SQLModel):
+    title: str                         # "Senior Backend Engineer"
+    department: str                    # отдел
+    team_id: Optional[int] = Field(default=None, foreign_key="team.id")
+
+
+class Vacancy(VacancyBase, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    status: VacancyStatus = Field(default=VacancyStatus.open)
+    opened_at: date = Field(default_factory=date.today)
+
+
+class VacancyCreate(VacancyBase):
+    pass
+
+
+class VacancyRead(VacancyBase):
+    id: int
+    status: VacancyStatus
+    opened_at: date
+
+
+class CandidateBase(SQLModel):
+    full_name: str
+    email: str
+    vacancy_id: Optional[int] = Field(default=None, foreign_key="vacancy.id")
+    notes: Optional[str] = None
+
+
+class Candidate(CandidateBase, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    stage: CandidateStage = Field(default=CandidateStage.applied)
+    created_at: date = Field(default_factory=date.today)
+
+
+class CandidateCreate(CandidateBase):
+    pass
+
+
+class CandidateRead(CandidateBase):
+    id: int
+    stage: CandidateStage
+    created_at: date
+
+
+# Для смены этапа кандидата (PATCH).
+class CandidateStageUpdate(SQLModel):
+    stage: CandidateStage
