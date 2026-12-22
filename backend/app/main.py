@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Depends, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import Session, select
 
 from .database import init_db, get_session
@@ -16,6 +17,15 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Mini HRM API", lifespan=lifespan)
+
+# CORS: разрешаем браузеру слать запросы к API с адреса фронтенда.
+# 5173 — порт Vite dev-сервера (его увидим на шаге 5b).
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["*"],   # GET, POST, PATCH, DELETE, ...
+    allow_headers=["*"],
+)
 
 
 @app.get("/")
