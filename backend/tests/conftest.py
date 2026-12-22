@@ -11,6 +11,8 @@ from sqlmodel.pool import StaticPool
 
 from app.main import app
 from app.database import get_session
+from app.models import User, Role
+from app.security import hash_password
 
 
 # ── Фикстура session ────────────────────────────────────────────────────────
@@ -47,3 +49,37 @@ def client_fixture(session: Session):
     client = TestClient(app)
     yield client
     app.dependency_overrides.clear()
+
+
+# ── Фикстура make_user ───────────────────────────────────────────────────────
+# Фабрика: создаёт пользователя с заданной ролью (и опционально привязкой к
+# сотруднику для охвата по отделу). Пароль по умолчанию одинаковый — "pw12345".
+@pytest.fixture(name="make_user")
+def make_user_fixture(session: Session):
+    def _make(email: str, role: Role, employee_id: int | None = None,
+              password: str = "pw12345") -> User:
+        user = User(
+            email=email,
+            password_hash=hash_password(password),
+            role=role,
+            employee_id=employee_id,
+        )
+        session.add(user)
+        session.commit()
+        session.refresh(user)
+        return user
+
+    return _make
+
+
+# ── Фикстура auth_headers ────────────────────────────────────────────────────
+# Логинится указанным пользователем и возвращает готовый заголовок Authorization.
+@pytest.fixture(name="auth_headers")
+def auth_headers_fixture(client: TestClient):
+    def _headers(email: str, password: str = "pw12345") -> dict:
+        resp = client.post("/auth/login",
+                           data={"username": email, "password": password})
+        token = resp.json()["access_token"]
+        return {"Authorization": f"Bearer {token}"}
+
+    return _headers

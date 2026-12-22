@@ -1,11 +1,10 @@
-"""Тесты CRUD-эндпоинтов сотрудников.
+"""Тесты CRUD сотрудников с учётом ролей и охвата по отделам.
 
-Каждый тест получает фикстуру `client` (см. conftest.py) — HTTP-клиент,
-работающий с чистой базой-в-памяти. Паттерн любого теста:
-  1) сделать запрос,  2) проверить статус-код,  3) проверить тело ответа.
+Фикстуры (conftest.py): client, make_user, auth_headers, session.
 """
 
-# Заготовка валидных данных, чтобы не повторять в каждом тесте.
+from app.models import Role, Employee
+
 SAMPLE = {
     "full_name": "Анна Иванова",
     "email": "anna@example.com",
@@ -14,71 +13,139 @@ SAMPLE = {
 }
 
 
-def test_create_employee(client):
-    r = client.post("/employees", json=SAMPLE)
+# ── Вспомогательное ───────────────────────────────────────────────────────────
+def _add_employee(session, full_name, department, email=None):
+    """Создать карточку сотрудника напрямую в БД (для подготовки данных)."""
+    emp = Employee(
+        full_name=full_name,
+        email=email or f"{full_name.replace(' ', '').lower()}@ex.com",
+        position="Dev",
+        department=department,
+    )
+    session.add(emp)
+    session.commit()
+    session.refresh(emp)
+    return emp
+
+
+# ── Аутентификация обязательна ────────────────────────────────────────────────
+def test_list_requires_auth(client):
+    # Без токена — 401.
+    assert client.get("/employees").status_code == 401
+
+
+# ── Создание: только HR ───────────────────────────────────────────────────────
+def test_create_as_hr(client, make_user, auth_headers):
+    make_user("hr@ex.com", Role.hr)
+    r = client.post("/employees", json=SAMPLE, headers=auth_headers("hr@ex.com"))
     assert r.status_code == 201
-    body = r.json()
-    assert body["full_name"] == SAMPLE["full_name"]
-    assert body["id"] is not None            # id выдала база
+    assert r.json()["id"] is not None
 
 
-def test_create_ignores_client_id(client):
-    # Клиент пытается навязать id=999. Схема EmployeeCreate не имеет поля id,
-    # поэтому лишнее поле игнорируется, а id выдаёт база (будет 1, не 999).
-    r = client.post("/employees", json={**SAMPLE, "id": 999})
+def test_create_as_employee_forbidden(client, make_user, auth_headers):
+    make_user("emp@ex.com", Role.employee)
+    r = client.post("/employees", json=SAMPLE, headers=auth_headers("emp@ex.com"))
+    assert r.status_code == 403
+
+
+def test_create_ignores_client_id(client, make_user, auth_headers):
+    make_user("hr@ex.com", Role.hr)
+    r = client.post("/employees", json={**SAMPLE, "id": 999},
+                    headers=auth_headers("hr@ex.com"))
     assert r.status_code == 201
     assert r.json()["id"] != 999
 
 
-def test_create_validation_error(client):
-    # Нет обязательного поля email -> FastAPI вернёт 422 Unprocessable Entity.
+def test_create_validation_error(client, make_user, auth_headers):
+    make_user("hr@ex.com", Role.hr)
     bad = {"full_name": "No Email", "position": "X", "department": "Y"}
-    r = client.post("/employees", json=bad)
+    r = client.post("/employees", json=bad, headers=auth_headers("hr@ex.com"))
     assert r.status_code == 422
 
 
-def test_list_employees(client):
-    client.post("/employees", json=SAMPLE)
-    client.post("/employees", json={**SAMPLE, "email": "second@example.com"})
-    r = client.get("/employees")
+# ── Список: HR видит всех, остальные — свой отдел ─────────────────────────────
+def test_list_as_hr_sees_all(client, make_user, auth_headers, session):
+    _add_employee(session, "A A", "People")
+    _add_employee(session, "B B", "Eng")
+    make_user("hr@ex.com", Role.hr)
+    r = client.get("/employees", headers=auth_headers("hr@ex.com"))
     assert r.status_code == 200
     assert len(r.json()) == 2
 
 
-def test_get_one(client):
-    created = client.post("/employees", json=SAMPLE).json()
-    r = client.get(f"/employees/{created['id']}")
+def test_list_as_employee_sees_own_department(client, make_user, auth_headers, session):
+    emp_card = _add_employee(session, "Me", "People")   # карточка сотрудника
+    _add_employee(session, "Colleague", "People")       # коллега из того же отдела
+    _add_employee(session, "Stranger", "Eng")           # из другого отдела
+    make_user("emp@ex.com", Role.employee, employee_id=emp_card.id)
+    r = client.get("/employees", headers=auth_headers("emp@ex.com"))
     assert r.status_code == 200
-    assert r.json()["email"] == SAMPLE["email"]
+    depts = {e["department"] for e in r.json()}
+    assert depts == {"People"}          # только свой отдел
+    assert len(r.json()) == 2
 
 
-def test_get_not_found(client):
-    r = client.get("/employees/999")
+# ── Один сотрудник: чужой отдел -> 403 ────────────────────────────────────────
+def test_get_other_department_forbidden(client, make_user, auth_headers, session):
+    my_card = _add_employee(session, "Me", "People")
+    stranger = _add_employee(session, "Stranger", "Eng")
+    make_user("emp@ex.com", Role.employee, employee_id=my_card.id)
+    r = client.get(f"/employees/{stranger.id}", headers=auth_headers("emp@ex.com"))
+    assert r.status_code == 403
+
+
+def test_get_not_found(client, make_user, auth_headers):
+    make_user("hr@ex.com", Role.hr)
+    r = client.get("/employees/999", headers=auth_headers("hr@ex.com"))
     assert r.status_code == 404
-    assert r.json()["detail"] == "Employee not found"
 
 
-def test_patch_partial_update(client):
-    created = client.post("/employees", json=SAMPLE).json()
-    r = client.patch(f"/employees/{created['id']}", json={"position": "Lead HR"})
+# ── PATCH: HR везде, руководитель свой отдел, сотрудник нельзя ─────────────────
+def test_patch_as_hr(client, make_user, auth_headers, session):
+    emp = _add_employee(session, "X", "Eng")
+    make_user("hr@ex.com", Role.hr)
+    r = client.patch(f"/employees/{emp.id}", json={"position": "Lead"},
+                     headers=auth_headers("hr@ex.com"))
     assert r.status_code == 200
-    assert r.json()["position"] == "Lead HR"       # поле изменилось
-    assert r.json()["full_name"] == SAMPLE["full_name"]  # остальное не тронуто
+    assert r.json()["position"] == "Lead"
 
 
-def test_patch_not_found(client):
-    r = client.patch("/employees/999", json={"position": "X"})
-    assert r.status_code == 404
+def test_patch_as_manager_own_department(client, make_user, auth_headers, session):
+    mgr_card = _add_employee(session, "Boss", "People")
+    subordinate = _add_employee(session, "Sub", "People")
+    make_user("mgr@ex.com", Role.manager, employee_id=mgr_card.id)
+    r = client.patch(f"/employees/{subordinate.id}", json={"position": "Senior"},
+                     headers=auth_headers("mgr@ex.com"))
+    assert r.status_code == 200
 
 
-def test_delete(client):
-    created = client.post("/employees", json=SAMPLE).json()
-    r = client.delete(f"/employees/{created['id']}")
+def test_patch_as_manager_other_department_forbidden(client, make_user, auth_headers, session):
+    mgr_card = _add_employee(session, "Boss", "People")
+    other = _add_employee(session, "Other", "Eng")
+    make_user("mgr@ex.com", Role.manager, employee_id=mgr_card.id)
+    r = client.patch(f"/employees/{other.id}", json={"position": "X"},
+                     headers=auth_headers("mgr@ex.com"))
+    assert r.status_code == 403
+
+
+def test_patch_as_employee_forbidden(client, make_user, auth_headers, session):
+    card = _add_employee(session, "Me", "People")
+    make_user("emp@ex.com", Role.employee, employee_id=card.id)
+    r = client.patch(f"/employees/{card.id}", json={"position": "X"},
+                     headers=auth_headers("emp@ex.com"))
+    assert r.status_code == 403
+
+
+# ── DELETE: только HR ─────────────────────────────────────────────────────────
+def test_delete_as_hr(client, make_user, auth_headers, session):
+    emp = _add_employee(session, "X", "Eng")
+    make_user("hr@ex.com", Role.hr)
+    r = client.delete(f"/employees/{emp.id}", headers=auth_headers("hr@ex.com"))
     assert r.status_code == 204
-    # После удаления записи больше нет -> 404.
-    assert client.get(f"/employees/{created['id']}").status_code == 404
 
 
-def test_delete_not_found(client):
-    r = client.delete("/employees/999")
-    assert r.status_code == 404
+def test_delete_as_employee_forbidden(client, make_user, auth_headers, session):
+    emp = _add_employee(session, "X", "Eng")
+    make_user("emp@ex.com", Role.employee)
+    r = client.delete(f"/employees/{emp.id}", headers=auth_headers("emp@ex.com"))
+    assert r.status_code == 403

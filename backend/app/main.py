@@ -11,7 +11,7 @@ from .models import (
 )
 from .security import hash_password
 from .config import ADMIN_EMAIL, ADMIN_PASSWORD
-from .auth import router as auth_router
+from .auth import router as auth_router, get_current_user, require_role
 
 
 # bootstrap_admin — решает "проблему первого пользователя": если в базе ещё нет
@@ -58,55 +58,82 @@ def read_root():
     return {"status": "ok", "service": "Mini HRM API"}
 
 
-# СОЗДАТЬ сотрудника. Метод POST = "вот тебе данные, сохрани".
-# Принимаем EmployeeCreate (без id) — FastAPI возьмёт JSON из тела и проверит поля.
-# response_model=EmployeeRead — наружу отдадим только безопасные поля + id.
-# session: ... = Depends(get_session) — FastAPI подставит сюда сессию базы.
+# Помощник: отдел текущего пользователя (из связанной карточки Employee).
+# None, если у пользователя нет привязки к сотруднику.
+def _user_department(user: User, session: Session):
+    if user.employee_id is None:
+        return None
+    emp = session.get(Employee, user.employee_id)
+    return emp.department if emp else None
+
+
+# СОЗДАТЬ сотрудника — только HR.
+# require_role(Role.hr) как зависимость: не-HR получит 403 ещё до тела функции.
 @app.post("/employees", response_model=EmployeeRead, status_code=201)
-def create_employee(data: EmployeeCreate, session: Session = Depends(get_session)):
-    # Перекладываем данные из API-схемы в объект-таблицу Employee.
+def create_employee(
+    data: EmployeeCreate,
+    session: Session = Depends(get_session),
+    _: User = Depends(require_role(Role.hr)),
+):
     employee = Employee.model_validate(data)
-    session.add(employee)      # положить в "корзину" изменений
-    session.commit()           # зафиксировать в базе (реально записать)
-    session.refresh(employee)  # обновить объект (чтобы получить выданный базой id)
+    session.add(employee)
+    session.commit()
+    session.refresh(employee)
     return employee
 
 
-# ПОЛУЧИТЬ список сотрудников. Метод GET = "дай данные".
+# СПИСОК сотрудников. HR видит всех, остальные — только свой отдел.
 @app.get("/employees", response_model=list[EmployeeRead])
-def list_employees(session: Session = Depends(get_session)):
-    employees = session.exec(select(Employee)).all()  # SELECT * FROM employee
-    return employees
+def list_employees(
+    session: Session = Depends(get_session),
+    user: User = Depends(get_current_user),
+):
+    if user.role == Role.hr:
+        return session.exec(select(Employee)).all()
+    dept = _user_department(user, session)
+    if dept is None:
+        return []  # нет отдела -> нечего показывать
+    return session.exec(select(Employee).where(Employee.department == dept)).all()
 
 
-# ПОЛУЧИТЬ одного сотрудника по id.
-# employee_id берётся из URL (path-параметр). session.get(Model, pk) — быстрый
-# способ достать запись по первичному ключу (SELECT ... WHERE id = ?).
+# ОДИН сотрудник. HR — любого; остальные — только из своего отдела (иначе 403).
 @app.get("/employees/{employee_id}", response_model=EmployeeRead)
-def get_employee(employee_id: int, session: Session = Depends(get_session)):
+def get_employee(
+    employee_id: int,
+    session: Session = Depends(get_session),
+    user: User = Depends(get_current_user),
+):
     employee = session.get(Employee, employee_id)
     if employee is None:
-        # Нет такой записи -> отвечаем честным 404, а не пустотой.
         raise HTTPException(status_code=404, detail="Employee not found")
+    if user.role != Role.hr and employee.department != _user_department(user, session):
+        raise HTTPException(status_code=403, detail="Not enough permissions")
     return employee
 
 
-# ЧАСТИЧНО ОБНОВИТЬ сотрудника (PATCH).
-# Принимаем EmployeeUpdate (все поля Optional). exclude_unset=True => берём
-# только те поля, которые клиент реально прислал, и накатываем их на запись.
+# ОБНОВИТЬ (PATCH). HR — любого; руководитель — только свой отдел; сотрудник — нельзя.
 @app.patch("/employees/{employee_id}", response_model=EmployeeRead)
 def update_employee(
     employee_id: int,
     data: EmployeeUpdate,
     session: Session = Depends(get_session),
+    user: User = Depends(get_current_user),
 ):
     employee = session.get(Employee, employee_id)
     if employee is None:
         raise HTTPException(status_code=404, detail="Employee not found")
 
+    if user.role == Role.hr:
+        pass  # HR может всё
+    elif user.role == Role.manager:
+        if employee.department != _user_department(user, session):
+            raise HTTPException(status_code=403, detail="Not enough permissions")
+    else:  # обычный сотрудник
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+
     update_fields = data.model_dump(exclude_unset=True)  # только присланные поля
     for key, value in update_fields.items():
-        setattr(employee, key, value)                    # employee.<key> = value
+        setattr(employee, key, value)
 
     session.add(employee)
     session.commit()
@@ -114,9 +141,13 @@ def update_employee(
     return employee
 
 
-# УДАЛИТЬ сотрудника. Успех -> 204 No Content (тело ответа пустое).
+# УДАЛИТЬ сотрудника — только HR. Успех -> 204 No Content.
 @app.delete("/employees/{employee_id}", status_code=204)
-def delete_employee(employee_id: int, session: Session = Depends(get_session)):
+def delete_employee(
+    employee_id: int,
+    session: Session = Depends(get_session),
+    _: User = Depends(require_role(Role.hr)),
+):
     employee = session.get(Employee, employee_id)
     if employee is None:
         raise HTTPException(status_code=404, detail="Employee not found")
