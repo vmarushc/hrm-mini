@@ -4,15 +4,37 @@ from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import Session, select
 
-from .database import init_db, get_session
-from .models import Employee, EmployeeCreate, EmployeeRead, EmployeeUpdate
+from .database import init_db, get_session, engine
+from .models import (
+    Employee, EmployeeCreate, EmployeeRead, EmployeeUpdate,
+    User, Role,
+)
+from .security import hash_password
+from .config import ADMIN_EMAIL, ADMIN_PASSWORD
+from .auth import router as auth_router
+
+
+# bootstrap_admin — решает "проблему первого пользователя": если в базе ещё нет
+# ни одного пользователя, создаём первого HR-админа из переменных окружения.
+# Иначе некому было бы завести остальных (круговая зависимость).
+def bootstrap_admin() -> None:
+    with Session(engine) as session:
+        if session.exec(select(User)).first() is None:
+            admin = User(
+                email=ADMIN_EMAIL,
+                password_hash=hash_password(ADMIN_PASSWORD),
+                role=Role.hr,
+            )
+            session.add(admin)
+            session.commit()
 
 
 # lifespan — код, который выполняется при СТАРТЕ приложения (и при остановке).
-# Здесь при старте создаём таблицы в базе.
+# При старте создаём таблицы и первого админа.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    bootstrap_admin()
     yield  # всё, что до yield — на старте; после yield — при выключении
 
 
@@ -26,6 +48,9 @@ app.add_middleware(
     allow_methods=["*"],   # GET, POST, PATCH, DELETE, ...
     allow_headers=["*"],
 )
+
+# Подключаем маршруты аутентификации: /auth/login, /auth/me
+app.include_router(auth_router)
 
 
 @app.get("/")

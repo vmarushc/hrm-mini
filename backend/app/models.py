@@ -1,3 +1,4 @@
+import enum
 from typing import Optional
 
 from sqlmodel import SQLModel, Field
@@ -49,3 +50,44 @@ class EmployeeUpdate(SQLModel):
     email: Optional[str] = None
     position: Optional[str] = None
     department: Optional[str] = None
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Пользователи и роли (аутентификация/авторизация)
+# ──────────────────────────────────────────────────────────────────────────
+
+# Role — фиксированный набор ролей. str + Enum => в JSON это обычная строка
+# ("hr"), а в коде — типобезопасное перечисление Role.hr.
+class Role(str, enum.Enum):
+    employee = "employee"
+    manager = "manager"
+    hr = "hr"
+
+
+# User — учётная запись для входа. Отдельно от Employee (разделение
+# "доступа" и "анкеты сотрудника"). Связь с карточкой — через employee_id.
+class User(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    email: str = Field(unique=True, index=True)     # логин, уникальный
+    password_hash: str                              # ТОЛЬКО хеш, не сам пароль
+    role: Role = Field(default=Role.employee)
+    # Ссылка на запись сотрудника (для охвата "свой отдел"). Может быть пустой
+    # (например, у чистого HR-администратора без карточки сотрудника).
+    employee_id: Optional[int] = Field(default=None, foreign_key="employee.id")
+
+
+# UserCreate — что присылают при создании пользователя (внутри: пароль в открытом
+# виде — мы его тут же захешируем и в базу положим хеш, а не пароль).
+class UserCreate(SQLModel):
+    email: str
+    password: str
+    role: Role = Role.employee
+    employee_id: Optional[int] = None
+
+
+# UserRead — что отдаём наружу. Обрати внимание: password_hash ОТСУТСТВУЕТ.
+class UserRead(SQLModel):
+    id: int
+    email: str
+    role: Role
+    employee_id: Optional[int] = None

@@ -8,6 +8,11 @@ sqlmodel==0.0.51
 # URL для него: postgresql+psycopg://user:pass@host:5432/dbname
 psycopg[binary]==3.2.13
 
+# Аутентификация/авторизация:
+PyJWT==2.10.1            # создание/проверка JWT-токенов
+bcrypt==4.2.1           # хеширование паролей
+python-multipart==0.0.20  # чтение form-data (нужно для формы логина OAuth2)
+
 # Для тестов (шаг 4). httpx нужен FastAPI TestClient'у.
 pytest==8.3.4
 httpx==0.28.1
