@@ -1,14 +1,26 @@
 import os
+
 from sqlmodel import SQLModel, create_engine, Session
 
-# Кладём файл базы hrm.db прямо в папку backend/, рядом с кодом,
-# чтобы путь не зависел от того, откуда запущен сервер.
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # .../backend
-DATABASE_URL = f"sqlite:///{os.path.join(BASE_DIR, 'hrm.db')}"
+# ──────────────────────────────────────────────────────────────────────────
+# Адрес БД берём из переменной окружения DATABASE_URL (12-factor config):
+#   - локально без Docker её нет -> используем SQLite-файл (удобно, 0 настройки);
+#   - в Docker/проде docker-compose или сервер подставят Postgres-URL,
+#     например: postgresql+psycopg://hrm:secret@db:5432/hrm
+# Пароль от прод-базы НИКОГДА не хранится в коде — только в окружении/секретах.
+# ──────────────────────────────────────────────────────────────────────────
 
-# engine — "подключение" к базе. echo=True печатает в логи сам SQL,
-# который уходит в базу — удобно для обучения (видно, что происходит).
-engine = create_engine(DATABASE_URL, echo=True)
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # .../backend
+DEFAULT_SQLITE_URL = f"sqlite:///{os.path.join(BASE_DIR, 'hrm.db')}"
+
+DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_SQLITE_URL)
+
+# SQLite требует особый аргумент (разрешить работу из разных потоков).
+# Для Postgres он не нужен — поэтому добавляем его только для sqlite.
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+
+# echo=True печатает SQL в логи — полезно при обучении. В реальном проде выключают.
+engine = create_engine(DATABASE_URL, echo=True, connect_args=connect_args)
 
 
 # Создаёт таблицы из наших моделей (если их ещё нет). Вызовем при старте приложения.
