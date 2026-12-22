@@ -77,3 +77,51 @@ h1 {
 .del:hover { background: #ef4444; color: #fff; }
 
 .empty { color: #6b7280; }
+
+/* Шапка с пользователем и выходом */
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.userbox { display: flex; align-items: center; gap: 12px; font-size: 14px; color: #374151; }
+.logout {
+  padding: 6px 12px;
+  border: 1px solid #9ca3af;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 13px;
+}
+.logout:hover { background: #f3f4f6; }
+
+/* Экран входа */
+.login {
+  max-width: 360px;
+  margin: 80px auto;
+  padding: 0 20px;
+}
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+.login-form input {
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.login-form button {
+  padding: 10px;
+  border: none;
+  border-radius: 6px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 15px;
+  cursor: pointer;
+}
+.login-form button:hover { background: #1d4ed8; }
