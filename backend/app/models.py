@@ -1,4 +1,5 @@
 import enum
+from datetime import date
 from typing import Optional
 
 from sqlmodel import SQLModel, Field
@@ -12,19 +13,30 @@ from sqlmodel import SQLModel, Field
 # ──────────────────────────────────────────────────────────────────────────
 
 
-# EmployeeBase — просто "общие поля сотрудника". Это НЕ таблица (нет table=True)
-# и НЕ эндпоинт сам по себе. От него наследуются остальные классы.
+# EmploymentStatus — статус занятости сотрудника.
+class EmploymentStatus(str, enum.Enum):
+    active = "active"            # работает
+    terminated = "terminated"   # уволен
+
+
+# EmployeeBase — общие поля сотрудника (наследуются Create/Read).
+# team_id/manager_id — ссылки на оргструктуру (FK объявлены здесь, работают
+# в таблице Employee; в схемах Create/Read это просто optional-поля).
 class EmployeeBase(SQLModel):
     full_name: str          # ФИО
     email: str              # почта
     position: str           # должность
     department: str         # отдел
+    team_id: Optional[int] = Field(default=None, foreign_key="team.id")       # команда
+    manager_id: Optional[int] = Field(default=None, foreign_key="employee.id")  # руководитель (self-ref)
+    hire_date: Optional[date] = None   # дата найма
+    grade: Optional[str] = None        # грейд: Junior/Middle/Senior/Lead/...
 
 
 # Employee — ЕДИНСТВЕННЫЙ класс-таблица (table=True) => реально хранится в БД.
-# Берёт все поля из EmployeeBase и добавляет id (его выдаёт база).
 class Employee(EmployeeBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
+    status: EmploymentStatus = Field(default=EmploymentStatus.active)
 
 
 # EmployeeCreate — то, что КЛИЕНТ присылает в POST /employees.
@@ -40,6 +52,7 @@ class EmployeeCreate(EmployeeBase):
 # оно НЕ попадёт в ответ, пока мы явно не добавим его сюда.
 class EmployeeRead(EmployeeBase):
     id: int
+    status: EmploymentStatus
 
 
 # EmployeeUpdate — то, что присылают в PATCH /employees/{id}.
@@ -50,6 +63,36 @@ class EmployeeUpdate(SQLModel):
     email: Optional[str] = None
     position: Optional[str] = None
     department: Optional[str] = None
+    team_id: Optional[int] = None
+    manager_id: Optional[int] = None
+    hire_date: Optional[date] = None
+    grade: Optional[str] = None
+    status: Optional[EmploymentStatus] = None
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Команды (оргструктура)
+# ──────────────────────────────────────────────────────────────────────────
+
+class TeamBase(SQLModel):
+    name: str               # "Platform", "Payments", ...
+    department: str         # "Engineering", "HR", ...
+    # id тим-лида. Без FK-ограничения, чтобы не создавать цикл Team<->Employee;
+    # целостность контролируем в коде/сиде.
+    lead_id: Optional[int] = None
+
+
+class Team(TeamBase, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(unique=True, index=True)
+
+
+class TeamCreate(TeamBase):
+    pass
+
+
+class TeamRead(TeamBase):
+    id: int
 
 
 # ──────────────────────────────────────────────────────────────────────────
