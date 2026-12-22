@@ -1,0 +1,33 @@
+# CI: прогоняем тесты на каждый push и pull request в main.
+# Если тесты красные — значок падает, и (ниже по плану) деплой не запустится.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest           # чистая виртуалка Ubuntu от GitHub
+    defaults:
+      run:
+        working-directory: backend   # все run-команды выполняем из папки backend
+    steps:
+      # 1) Забираем код репозитория на виртуалку.
+      - uses: actions/checkout@v4
+
+      # 2) Ставим Python нужной версии.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 3) Устанавливаем зависимости проекта.
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # 4) Запускаем тесты. Они используют SQLite-в-памяти (см. conftest.py),
+      #    поэтому отдельная БД в CI не нужна.
+      - name: Run tests
+        run: pytest
