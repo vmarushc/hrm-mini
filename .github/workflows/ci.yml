@@ -1,6 +1,6 @@
-# CI: прогоняем тесты на каждый push и pull request в main.
-# Если тесты красные — значок падает, и (ниже по плану) деплой не запустится.
-name: CI
+# CI/CD: на каждый push/PR в main прогоняем тесты;
+# на push в main (если включён деплой) — выкатываем на VPS по SSH.
+name: CI/CD
 
 on:
   push:
@@ -31,3 +31,31 @@ jobs:
       #    поэтому отдельная БД в CI не нужна.
       - name: Run tests
         run: pytest
+
+  # ── Деплой на VPS ───────────────────────────────────────────────────────────
+  deploy:
+    needs: tests                      # запустится только если job tests прошёл
+    runs-on: ubuntu-latest
+    # Условия запуска:
+    #  - только push (не pull_request) в ветку main;
+    #  - только если включён флаг (repo variable DEPLOY_ENABLED = true).
+    #    Пока сервера нет — флаг не выставлен, и job пропускается (не краснеет).
+    if: >
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      vars.DEPLOY_ENABLED == 'true'
+    steps:
+      # Заходим на сервер по SSH и выполняем команды деплоя.
+      # Параметры берём из GitHub Secrets (настроишь после поднятия VPS).
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}        # IP сервера
+          username: ${{ secrets.SSH_USER }}    # пользователь на сервере
+          key: ${{ secrets.SSH_PRIVATE_KEY }}  # приватный deploy-ключ
+          script: |
+            set -e
+            cd ~/hrm-mini
+            git pull origin main
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+            docker image prune -f

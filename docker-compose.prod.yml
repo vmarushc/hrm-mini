@@ -1,0 +1,19 @@
+# Прод-оверрайд. Применяется ПОВЕРХ docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Compose объединяет файлы: значения отсюда переопределяют/дополняют базовые.
+
+services:
+  backend:
+    # В проде НЕ публикуем порт бэкенда наружу: доступ к API только через
+    # nginx фронтенда (/api). Меньше открытых портов = меньше поверхность атаки.
+    # Пустой список ports затирает "8000:8000" из базового файла.
+    ports: []
+    restart: always          # перезапускать контейнер при падении/перезагрузке
+
+  frontend:
+    ports:
+      - "80:80"              # наружу на стандартный HTTP-порт
+    restart: always
+
+  db:
+    restart: always
