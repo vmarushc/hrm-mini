@@ -1,0 +1,205 @@
+"""Сид-скрипт: наполняет БД вымышленной IT-компанией NorthByte (~100 человек).
+
+Запуск:
+    python -m app.seed            # локально (по умолчанию SQLite hrm.db)
+    docker compose exec backend python -m app.seed   # внутрь контейнера (Postgres)
+
+ВНИМАНИЕ: скрипт ПЕРЕСОЗДАЁТ таблицы (drop_all + create_all) — все данные стираются.
+Это фикстуры для демо/разработки, не для прода с реальными данными.
+"""
+
+import random
+from datetime import date, timedelta
+
+from sqlmodel import SQLModel, Session, select
+
+from .database import engine
+from .models import Employee, EmploymentStatus, Team, User, Role
+from .security import hash_password
+
+
+# Пароль для ВСЕХ сгенерированных учёток (только для демо!).
+DEMO_PASSWORD = "Password123!"
+
+# Пулы имён для генерации (микс — типично для IT-компании).
+FIRST_NAMES = [
+    "Иван", "Пётр", "Анна", "Мария", "Алексей", "Дмитрий", "Елена", "Ольга",
+    "Сергей", "Николай", "Екатерина", "Татьяна", "Андрей", "Максим", "Юлия",
+    "Виктор", "Павел", "Ирина", "Наталья", "Роман", "Артём", "София", "Егор",
+    "Кирилл", "Дарья", "Михаил", "Александр", "Вера", "Глеб", "Полина",
+]
+LAST_NAMES = [
+    "Иванов", "Петров", "Смирнов", "Кузнецов", "Попов", "Соколов", "Лебедев",
+    "Козлов", "Новиков", "Морозов", "Волков", "Орлов", "Макаров", "Никитин",
+    "Захаров", "Зайцев", "Соловьёв", "Борисов", "Яковлев", "Григорьев",
+    "Романов", "Воробьёв", "Сергеев", "Кузьмин", "Фролов", "Белов", "Комаров",
+    "Киселёв", "Щербаков", "Карпов",
+]
+
+# Команды: (название, отдел, размер включая лида).
+TEAMS = [
+    ("Platform", "Engineering", 9),
+    ("Payments", "Engineering", 8),
+    ("Web", "Engineering", 9),
+    ("Mobile", "Engineering", 6),
+    ("Data", "Engineering", 7),
+    ("Product", "Product", 8),
+    ("Design", "Design", 6),
+    ("QA", "QA", 8),
+    ("Infrastructure", "DevOps", 6),
+    ("People", "HR", 7),
+    ("Sales", "Sales", 11),
+    ("Marketing", "Marketing", 8),
+    ("Finance", "Finance", 6),
+]
+
+# Должность и грейды по отделу.
+DEPT_POSITION = {
+    "Engineering": "Software Engineer",
+    "Product": "Product Manager",
+    "Design": "Product Designer",
+    "QA": "QA Engineer",
+    "DevOps": "DevOps Engineer",
+    "HR": "HR Specialist",
+    "Sales": "Sales Manager",
+    "Marketing": "Marketing Specialist",
+    "Finance": "Financial Analyst",
+}
+GRADES = ["Junior", "Middle", "Senior"]
+
+
+def _run():
+    rng = random.Random(42)  # фиксированный seed -> воспроизводимые данные
+
+    # Чистим и создаём схему заново.
+    SQLModel.metadata.drop_all(engine)
+    SQLModel.metadata.create_all(engine)
+
+    used_emails: set[str] = set()
+
+    def make_email(first: str, last: str) -> str:
+        # Транслитерация не делаем для краткости: берём латиницу из позиции в пуле.
+        base = f"{_translit(first)}.{_translit(last)}".lower()
+        email = f"{base}@northbyte.io"
+        i = 2
+        while email in used_emails:
+            email = f"{base}{i}@northbyte.io"
+            i += 1
+        used_emails.add(email)
+        return email
+
+    def random_hire_date() -> date:
+        # Случайная дата найма за последние ~5 лет (от «сегодня» фиксируем 2026-12-01).
+        base = date(2026, 12, 1)
+        return base - timedelta(days=rng.randint(30, 5 * 365))
+
+    with Session(engine) as session:
+        # 1) CEO — глава компании, без команды и руководителя.
+        ceo = Employee(
+            full_name="Виктор Северов",
+            email="ceo@northbyte.io",
+            position="CEO",
+            department="Executive",
+            grade="Executive",
+            hire_date=date(2019, 1, 15),
+            status=EmploymentStatus.active,
+        )
+        session.add(ceo)
+        session.commit()
+        session.refresh(ceo)
+        used_emails.add(ceo.email)
+
+        # 2) Команды + сотрудники.
+        for team_name, dept, size in TEAMS:
+            team = Team(name=team_name, department=dept)
+            session.add(team)
+            session.commit()
+            session.refresh(team)
+
+            position = DEPT_POSITION[dept]
+            for i in range(size):
+                first = rng.choice(FIRST_NAMES)
+                last = rng.choice(LAST_NAMES)
+                is_lead = (i == 0)  # первый в команде — тим-лид
+
+                emp = Employee(
+                    full_name=f"{first} {last}",
+                    email=make_email(first, last),
+                    position=f"{team_name} Lead" if is_lead else position,
+                    department=dept,
+                    team_id=team.id,
+                    manager_id=ceo.id if is_lead else None,  # лид подчиняется CEO
+                    grade="Lead" if is_lead else rng.choice(GRADES),
+                    hire_date=random_hire_date(),
+                    status=EmploymentStatus.active,
+                )
+                session.add(emp)
+                session.commit()
+                session.refresh(emp)
+
+                if is_lead:
+                    team.lead_id = emp.id          # назначаем лида команде
+                    session.add(team)
+                    session.commit()
+                    lead_id = emp.id
+
+            # Привязываем рядовых к лиду (manager_id). Обновляем тех, у кого нет менеджера.
+            members = session.exec(
+                select(Employee).where(Employee.team_id == team.id)
+            ).all()
+            for m in members:
+                if m.manager_id is None and m.id != lead_id:
+                    m.manager_id = lead_id
+                    session.add(m)
+            session.commit()
+
+        # 3) Учётки User для всех сотрудников.
+        #    HR-команда (People) -> роль hr; CEO -> hr; тим-лиды -> manager; остальные -> employee.
+        hr_team = session.exec(select(Team).where(Team.name == "People")).first()
+        lead_ids = {t.lead_id for t in session.exec(select(Team)).all()}
+
+        all_emps = session.exec(select(Employee)).all()
+        for emp in all_emps:
+            if emp.id == ceo.id:
+                role = Role.hr
+            elif emp.team_id == hr_team.id:
+                role = Role.hr
+            elif emp.id in lead_ids:
+                role = Role.manager
+            else:
+                role = Role.employee
+            session.add(User(
+                email=emp.email,
+                password_hash=hash_password(DEMO_PASSWORD),
+                role=role,
+                employee_id=emp.id,
+            ))
+        session.commit()
+
+        # Итоговая сводка.
+        total = len(all_emps)
+        hr_lead = session.get(Employee, hr_team.lead_id)
+        print(f"Готово. Сотрудников: {total}, команд: {len(TEAMS)}.")
+        print(f"Общий пароль для всех учёток: {DEMO_PASSWORD}")
+        print("Примеры логинов:")
+        print(f"  CEO (hr):        {ceo.email}")
+        print(f"  HR-лид (hr):     {hr_lead.email}")
+        # первый лид не из HR
+        some_lead = session.get(Employee, next(iter(lead_ids - {hr_team.lead_id})))
+        print(f"  Тим-лид (manager): {some_lead.email}")
+
+
+def _translit(text: str) -> str:
+    """Грубая транслитерация RU->EN для email-логинов."""
+    table = {
+        "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e",
+        "ж": "zh", "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m",
+        "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u",
+        "ф": "f", "х": "h", "ц": "c", "ч": "ch", "ш": "sh", "щ": "sch",
+        "ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya",
+    }
+    return "".join(table.get(ch.lower(), ch) for ch in text)
+
+
+if __name__ == "__main__":
+    _run()

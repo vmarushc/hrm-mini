@@ -19,8 +19,10 @@ DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_SQLITE_URL)
 # Для Postgres он не нужен — поэтому добавляем его только для sqlite.
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 
-# echo=True печатает SQL в логи — полезно при обучении. В реальном проде выключают.
-engine = create_engine(DATABASE_URL, echo=True, connect_args=connect_args)
+# echo печатает SQL в логи — полезно при обучении, но в проде спамит и тормозит.
+# Управляем через env: SQL_ECHO=true включает. По умолчанию выключено.
+SQL_ECHO = os.getenv("SQL_ECHO", "false").lower() == "true"
+engine = create_engine(DATABASE_URL, echo=SQL_ECHO, connect_args=connect_args)
 
 
 # Создаёт таблицы из наших моделей (если их ещё нет). Вызовем при старте приложения.
