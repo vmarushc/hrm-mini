@@ -29,6 +29,7 @@ class EmployeeBase(SQLModel):
     work_phone: Optional[str] = None       # рабочий телефон
     personal_phone: Optional[str] = None   # личный телефон
     messenger: Optional[str] = None        # контакт в мессенджере (напр. @telegram)
+    project: Optional[str] = None          # проект/бизнес-юнит
 
 
 # Единственный класс-таблица (table=True).
@@ -63,6 +64,7 @@ class EmployeeUpdate(SQLModel):
     work_phone: Optional[str] = None
     personal_phone: Optional[str] = None
     messenger: Optional[str] = None
+    project: Optional[str] = None
 
 
 # ── Команды (оргструктура) ──────────────────────────────────────────────────

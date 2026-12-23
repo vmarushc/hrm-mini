@@ -1,6 +1,6 @@
 """Тесты CRUD сотрудников с учётом ролей и охвата по отделам."""
 
-from app.models import Role, Employee
+from app.models import Role, Employee, EmploymentStatus
 
 SAMPLE = {
     "full_name": "Анна Иванова",
@@ -210,6 +210,25 @@ def test_hr_can_upload_photo(client, make_user, auth_headers, session):
                     headers=auth_headers("hr@ex.com"))
     assert r.status_code == 200
     assert r.json()["photo_url"].startswith(f"/api/uploads/emp_{emp.id}")
+
+
+def test_list_status_filter(client, make_user, auth_headers, session):
+    _add_employee(session, "Active One", "Eng")
+    ex = _add_employee(session, "Ex One", "Eng")
+    ex.status = EmploymentStatus.terminated
+    session.add(ex)
+    session.commit()
+    make_user("hr@ex.com", Role.hr)
+    h = auth_headers("hr@ex.com")
+
+    active = client.get("/employees", headers=h).json()              # по умолчанию active
+    assert [e["full_name"] for e in active] == ["Active One"]
+
+    terminated = client.get("/employees?status=terminated", headers=h).json()
+    assert [e["full_name"] for e in terminated] == ["Ex One"]
+
+    all_emps = client.get("/employees?status=all", headers=h).json()
+    assert len(all_emps) == 2
 
 
 def test_non_hr_cannot_upload_photo(client, make_user, auth_headers, session):

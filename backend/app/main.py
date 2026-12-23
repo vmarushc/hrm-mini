@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 from .database import init_db, get_session, engine
 from .models import (
     Employee, EmployeeCreate, EmployeeRead, EmployeeUpdate,
-    User, Role,
+    EmploymentStatus, User, Role,
 )
 from .security import hash_password
 from .config import ADMIN_EMAIL, ADMIN_PASSWORD
@@ -101,16 +101,24 @@ def create_employee(
 
 
 # Область видимости: HR — все; руководитель — свой отдел; сотрудник — только себя.
+# status: active (по умолчанию) | terminated | all — фильтр по занятости.
 @app.get("/employees", response_model=list[EmployeeRead])
 def list_employees(
+    status: str = "active",
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
 ):
+    query = select(Employee)
+    if status == "active":
+        query = query.where(Employee.status == EmploymentStatus.active)
+    elif status == "terminated":
+        query = query.where(Employee.status == EmploymentStatus.terminated)
+
     if user.role == Role.hr:
-        rows = session.exec(select(Employee)).all()
+        rows = session.exec(query).all()
     elif user.role == Role.manager:
         dept = _user_department(user, session)
-        rows = session.exec(select(Employee).where(Employee.department == dept)).all() if dept else []
+        rows = session.exec(query.where(Employee.department == dept)).all() if dept else []
     else:
         # Обычный сотрудник видит только свою карточку.
         own = session.get(Employee, user.employee_id) if user.employee_id else None

@@ -66,6 +66,9 @@ DEPT_POSITION = {
 }
 GRADES = ["Junior", "Middle", "Senior"]
 
+# Проекты (бизнес-юниты) — назначаются по командам.
+PROJECTS = ["Atlas", "Orion", "Nebula", "Quantum", "Vega", "Helios", "Titan"]
+
 # Базовая зарплата по грейду (руб/мес); в сиде добавляется небольшой разброс.
 SALARY_BY_GRADE = {
     "Junior": 140000,
@@ -131,13 +134,14 @@ def _run():
         used_emails.add(ceo.email)
 
         # 2) Команды + сотрудники.
-        for team_name, dept, size in TEAMS:
+        for team_index, (team_name, dept, size) in enumerate(TEAMS):
             team = Team(name=team_name, department=dept)
             session.add(team)
             session.commit()
             session.refresh(team)
 
             position = DEPT_POSITION[dept]
+            team_project = PROJECTS[team_index % len(PROJECTS)]
             for i in range(size):
                 first = rng.choice(FIRST_NAMES)
                 last = rng.choice(LAST_NAMES)
@@ -158,6 +162,7 @@ def _run():
                     work_phone=phone(),
                     personal_phone=phone(),
                     messenger=messenger_for(first, last),
+                    project=team_project,
                 )
                 session.add(emp)
                 session.commit()
@@ -199,6 +204,34 @@ def _run():
                 password_hash=hash_password(DEMO_PASSWORD),
                 role=role,
                 employee_id=emp.id,
+            ))
+        session.commit()
+
+        # 4) Несколько уволенных сотрудников (без учёток — вход невозможен).
+        ex_specs = [
+            ("Олег Прошлый", "Engineering", "Platform", "Software Engineer", "Middle"),
+            ("Галина Бывшая", "Sales", "Sales", "Sales Manager", "Senior"),
+            ("Борис Ушедший", "QA", "QA", "QA Engineer", "Junior"),
+            ("Зоя Уволенная", "Marketing", "Marketing", "Marketing Specialist", "Middle"),
+            ("Тимур Экс", "Engineering", "Web", "Software Engineer", "Senior"),
+        ]
+        for name, dept, team_name, pos, grade in ex_specs:
+            team = session.exec(select(Team).where(Team.name == team_name)).first()
+            first, last = name.split(" ", 1)
+            session.add(Employee(
+                full_name=name,
+                email=make_email(first, last),
+                position=pos,
+                department=dept,
+                team_id=team.id if team else None,
+                grade=grade,
+                salary=salary_for(grade),
+                hire_date=random_hire_date(),
+                status=EmploymentStatus.terminated,
+                work_phone=phone(),
+                personal_phone=phone(),
+                messenger=messenger_for(first, last),
+                project=None,
             ))
         session.commit()
 
