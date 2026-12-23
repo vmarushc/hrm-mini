@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 
 from .database import get_session
 from .models import User, UserRead, Role
-from .security import verify_password, create_access_token, decode_access_token
+from .security import verify_password, hash_password, create_access_token, decode_access_token
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -79,4 +79,25 @@ def require_role(*roles: Role):
 # ── Кто я ───────────────────────────────────────────────────────────────────
 @router.get("/me", response_model=UserRead)
 def read_me(user: User = Depends(get_current_user)):
+    return user
+
+
+class ChangePassword(BaseModel):
+    new_password: str
+
+
+# Смена пароля текущим пользователем (и снятие флага временного пароля).
+@router.post("/change-password", response_model=UserRead)
+def change_password(
+    data: ChangePassword,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    if len(data.new_password) < 8:
+        raise HTTPException(status_code=400, detail="Password too short (min 8 chars)")
+    user.password_hash = hash_password(data.new_password)
+    user.must_change_password = False
+    session.add(user)
+    session.commit()
+    session.refresh(user)
     return user

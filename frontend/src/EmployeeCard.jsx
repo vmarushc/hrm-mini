@@ -22,6 +22,7 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
   const [form, setForm] = useState(() => fromEmployee(employee))
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [revealSalary, setRevealSalary] = useState(false)
 
   function fromEmployeeReset() { setForm(fromEmployee(employee)) }
   function set(k, v) { setForm({ ...form, [k]: v }) }
@@ -160,7 +161,12 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
     ['Дата найма', employee.hire_date || '—'],
     ['Статус', STATUS_LABEL[employee.status] || employee.status],
   ]
-  if (employee.salary != null) rows.splice(6, 0, ['Зарплата', formatMoney(employee.salary)])
+  if (employee.salary != null) {
+    const salaryVal = revealSalary
+      ? formatMoney(employee.salary)
+      : <button className="link-btn" onClick={() => setRevealSalary(true)}>*** показать</button>
+    rows.splice(6, 0, ['Зарплата', salaryVal])
+  }
 
   return (
     <div className="profile card">

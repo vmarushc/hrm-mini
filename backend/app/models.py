@@ -106,6 +106,8 @@ class User(SQLModel, table=True):
     role: Role = Field(default=Role.employee)
     # Связь с карточкой сотрудника (для охвата "свой отдел"). Может быть пустой.
     employee_id: Optional[int] = Field(default=None, foreign_key="employee.id")
+    # Временный пароль: при True нужно сменить пароль на первом входе.
+    must_change_password: bool = Field(default=False)
 
 
 # Тело создания пользователя: пароль приходит в открытом виде и хешируется.
@@ -122,6 +124,7 @@ class UserRead(SQLModel):
     email: str
     role: Role
     employee_id: Optional[int] = None
+    must_change_password: bool = False
 
 
 # ── Найм (recruitment / ATS) ─────────────────────────────────────────────────

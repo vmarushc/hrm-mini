@@ -3,6 +3,7 @@ import './App.css'
 import Login from './Login'
 import Recruitment from './Recruitment'
 import EmployeeCard, { formatMoney } from './EmployeeCard'
+import ChangePassword from './ChangePassword'
 import { apiFetch, getToken, clearToken } from './api'
 
 const ROLE_LABEL = { hr: 'HR', manager: 'Руководитель', employee: 'Сотрудник' }
@@ -21,6 +22,7 @@ function App() {
   const [selectedEmpId, setSelectedEmpId] = useState(null)
   const [orgMode, setOrgMode] = useState('dept')  // dept | project
   const [highlightTeam, setHighlightTeam] = useState(null)
+  const [changingPassword, setChangingPassword] = useState(false)
   const [error, setError] = useState(null)
 
   const isHR = me?.role === 'hr'
@@ -94,6 +96,9 @@ function App() {
 
   if (!authed) return <Login onLogin={() => setAuthed(true)} />
 
+  // Временный пароль — принудительная смена перед доступом к приложению.
+  if (me?.must_change_password) return <ChangePassword forced onDone={loadData} />
+
   const selectedEmp = [...employees, ...terminated].find((e) => e.id === selectedEmpId)
   const tablePeople = showTerminated ? terminated : employees
 
@@ -107,9 +112,19 @@ function App() {
               <span className={`role-chip ${me.role}`}>{ROLE_LABEL[me.role] || me.role}</span>
             </span>
           )}
+          <button className="btn-ghost" onClick={() => setChangingPassword(true)}>Сменить пароль</button>
           <button className="btn-ghost" onClick={handleLogout}>Выйти</button>
         </div>
       </header>
+
+      {changingPassword && (
+        <div className="modal-overlay" onClick={() => setChangingPassword(false)}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()}>
+            <ChangePassword onDone={() => { setChangingPassword(false); loadData() }}
+                            onCancel={() => setChangingPassword(false)} />
+          </div>
+        </div>
+      )}
 
       {(isHR || isManager) && (
         <nav className="tabs">

@@ -18,7 +18,7 @@ from .security import hash_password
 
 
 # Пароль для ВСЕХ сгенерированных учёток (только для демо!).
-DEMO_PASSWORD = "Password123!"
+DEMO_PASSWORD = "NorthByte-2026-Demo!"
 
 # Пулы имён для генерации (микс — типично для IT-компании).
 FIRST_NAMES = [

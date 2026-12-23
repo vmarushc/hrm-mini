@@ -11,6 +11,7 @@ def test_hr_can_create_user(client, make_user, auth_headers):
                     headers=auth_headers("hr@ex.com"))
     assert r.status_code == 201
     assert r.json()["role"] == "manager"
+    assert r.json()["must_change_password"] is True   # временный пароль
     assert "password_hash" not in r.json()
 
 

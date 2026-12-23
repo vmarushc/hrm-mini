@@ -28,6 +28,7 @@ def create_user(
         password_hash=hash_password(data.password),
         role=data.role,
         employee_id=data.employee_id,
+        must_change_password=True,   # пароль временный — сменить при первом входе
     )
     session.add(user)
     session.commit()
