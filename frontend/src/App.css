@@ -113,6 +113,22 @@ button { font-family: inherit; }
 /* ---- Row actions ---- */
 .row-actions { display: flex; gap: 6px; white-space: nowrap; }
 
+/* ---- Link-style button ---- */
+.link-btn {
+  border: none; background: none; padding: 0; cursor: pointer;
+  color: var(--primary); font-size: inherit; font-family: inherit; text-align: left;
+}
+.link-btn:hover { text-decoration: underline; }
+
+.back { margin-bottom: 14px; }
+
+/* ---- Name list (team) ---- */
+.name-list { list-style: none; padding: 0; margin: 0; }
+.name-list li {
+  padding: 10px 12px; background: var(--card); border: 1px solid var(--border);
+  border-radius: 10px; margin-bottom: 6px;
+}
+
 /* ---- Modal ---- */
 .modal-overlay {
   position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4);

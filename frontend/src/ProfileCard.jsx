@@ -6,7 +6,8 @@ export function formatMoney(amount) {
 }
 
 // Карточка сотрудника: фото (или инициалы) + основные поля.
-function ProfileCard({ employee, teamName }) {
+// onDeptClick (опц.) делает отдел кликабельным — переход на страницу отдела.
+function ProfileCard({ employee, teamName, onDeptClick }) {
   const initials = employee.full_name
     .split(' ')
     .map((p) => p[0])
@@ -14,9 +15,13 @@ function ProfileCard({ employee, teamName }) {
     .join('')
     .toUpperCase()
 
+  const deptValue = onDeptClick
+    ? <button className="link-btn" onClick={() => onDeptClick(employee.department)}>{employee.department}</button>
+    : employee.department
+
   const rows = [
     ['Должность', employee.position],
-    ['Отдел', employee.department],
+    ['Отдел', deptValue],
     ['Команда', teamName || '—'],
     ['Грейд', employee.grade || '—'],
     ['Email', employee.email],

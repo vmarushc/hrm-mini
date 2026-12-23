@@ -12,11 +12,13 @@ const ROLE_LABEL = { hr: 'HR', manager: 'Руководитель', employee: '�
 function App() {
   const [authed, setAuthed] = useState(!!getToken())
   const [me, setMe] = useState(null)
-  const [view, setView] = useState('people')        // 'people' | 'recruitment' | 'profile'
+  const [view, setView] = useState('people')   // people | recruitment | profile | department | employee
   const [employees, setEmployees] = useState([])
-  const [teams, setTeams] = useState({})            // id -> name
+  const [teams, setTeams] = useState({})       // id -> name
   const [form, setForm] = useState(EMPTY_FORM)
-  const [editing, setEditing] = useState(null)      // сотрудник в режиме редактирования
+  const [editing, setEditing] = useState(null)
+  const [selectedDept, setSelectedDept] = useState(null)
+  const [selectedEmpId, setSelectedEmpId] = useState(null)
   const [error, setError] = useState(null)
 
   const isHR = me?.role === 'hr'
@@ -28,10 +30,8 @@ function App() {
     try {
       const meRes = await apiFetch('/auth/me')
       setMe(await meRes.json())
-
       const empRes = await apiFetch('/employees')
       setEmployees(await empRes.json())
-
       try {
         const teamsRes = await apiFetch('/teams')
         if (teamsRes.ok) {
@@ -40,7 +40,6 @@ function App() {
           setTeams(map)
         }
       } catch { /* нет доступа к командам — не критично */ }
-
       setError(null)
     } catch (e) {
       if (e.message === 'UNAUTHORIZED') handleLogout()
@@ -51,32 +50,23 @@ function App() {
   useEffect(() => { if (authed) loadData() }, [authed])
 
   function handleLogout() {
-    clearToken()
-    setAuthed(false)
-    setMe(null)
-    setEmployees([])
-    setView('people')
+    clearToken(); setAuthed(false); setMe(null); setEmployees([]); setView('people')
   }
-
-  function handleChange(e) {
-    setForm({ ...form, [e.target.name]: e.target.value })
-  }
+  function goTab(v) { setView(v); setSelectedDept(null); setSelectedEmpId(null) }
+  function openDept(dept) { setSelectedDept(dept); setView('department') }
+  function openEmployee(id) { setSelectedEmpId(id); setView('employee') }
+  function handleChange(e) { setForm({ ...form, [e.target.name]: e.target.value }) }
 
   async function handleCreate(e) {
     e.preventDefault()
     try {
       const res = await apiFetch('/employees', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form),
       })
       if (!res.ok) throw new Error('Не удалось создать сотрудника')
-      setForm(EMPTY_FORM)
-      loadData()
-    } catch (e) {
-      if (e.message === 'UNAUTHORIZED') handleLogout()
-      else setError(e.message)
-    }
+      setForm(EMPTY_FORM); loadData()
+    } catch (e) { if (e.message === 'UNAUTHORIZED') handleLogout(); else setError(e.message) }
   }
 
   async function handleDelete(id) {
@@ -84,13 +74,12 @@ function App() {
       const res = await apiFetch(`/employees/${id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error('Не удалось удалить сотрудника')
       loadData()
-    } catch (e) {
-      if (e.message === 'UNAUTHORIZED') handleLogout()
-      else setError(e.message)
-    }
+    } catch (e) { if (e.message === 'UNAUTHORIZED') handleLogout(); else setError(e.message) }
   }
 
   if (!authed) return <Login onLogin={() => setAuthed(true)} />
+
+  const selectedEmp = employees.find((e) => e.id === selectedEmpId)
 
   return (
     <div className="container">
@@ -107,17 +96,16 @@ function App() {
         </div>
       </header>
 
-      {/* Руководитель и HR/CEO получают вкладки; у обычного сотрудника только его карточка */}
       {(isHR || isManager) && (
         <nav className="tabs">
-          <button className={view === 'people' ? 'tab active' : 'tab'}
-                  onClick={() => setView('people')}>Сотрудники</button>
+          <button className={view === 'people' || view === 'department' || view === 'employee' ? 'tab active' : 'tab'}
+                  onClick={() => goTab('people')}>Сотрудники</button>
           {isHR && (
             <button className={view === 'recruitment' ? 'tab active' : 'tab'}
-                    onClick={() => setView('recruitment')}>Найм</button>
+                    onClick={() => goTab('recruitment')}>Найм</button>
           )}
           <button className={view === 'profile' ? 'tab active' : 'tab'}
-                  onClick={() => setView('profile')}>Моя карточка</button>
+                  onClick={() => goTab('profile')}>Моя карточка</button>
         </nav>
       )}
 
@@ -125,52 +113,133 @@ function App() {
 
       {isHR && view === 'recruitment' ? (
         <Recruitment />
+      ) : view === 'employee' && selectedEmp ? (
+        <EmployeeDetail
+          employee={selectedEmp}
+          teams={teams}
+          onBack={() => goTab('people')}
+          onDeptClick={openDept}
+        />
+      ) : view === 'department' && selectedDept ? (
+        <DepartmentView
+          dept={selectedDept}
+          employees={employees.filter((e) => e.department === selectedDept)}
+          teams={teams}
+          canManage={isHR}
+          onBack={() => goTab('people')}
+          onEmployeeClick={openEmployee}
+          onEdit={setEditing}
+          onDelete={handleDelete}
+        />
       ) : isEmployee || view === 'profile' ? (
-        <PersonalView employee={ownEmployee} teamName={teams[ownEmployee?.team_id]} />
+        <PersonalView
+          employee={ownEmployee}
+          teams={teams}
+          teamMembers={isManager && ownEmployee
+            ? employees.filter((e) => e.team_id === ownEmployee.team_id && e.id !== ownEmployee.id)
+            : []}
+          onEmployeeClick={openEmployee}
+          onDeptClick={openDept}
+          canOpenDept={isHR || isManager}
+        />
       ) : (
         <PeopleTable
+          title="Сотрудники"
+          subtitle={`${isManager ? 'Ваш отдел' : 'Все сотрудники'} · ${employees.length}`}
           employees={employees}
           teams={teams}
           canManage={isHR}
-          scopeLabel={isManager ? 'Ваш отдел' : 'Все сотрудники'}
+          showForm={isHR}
           form={form}
           onChange={handleChange}
           onCreate={handleCreate}
           onDelete={handleDelete}
           onEdit={setEditing}
+          onEmployeeClick={openEmployee}
+          onDeptClick={openDept}
         />
       )}
 
       {editing && (
-        <EmployeeEditModal
-          employee={editing}
-          onClose={() => setEditing(null)}
-          onSaved={loadData}
-        />
+        <EmployeeEditModal employee={editing} onClose={() => setEditing(null)} onSaved={loadData} />
       )}
     </div>
   )
 }
 
-function PersonalView({ employee, teamName }) {
+// Личная карточка + (для руководителя) его команда.
+function PersonalView({ employee, teams, teamMembers, onEmployeeClick, onDeptClick, canOpenDept }) {
   if (!employee) return <p className="muted">Личная карточка недоступна (нет привязки к сотруднику).</p>
   return (
     <>
       <h2 className="section-title">Моя карточка</h2>
-      <ProfileCard employee={employee} teamName={teamName} />
+      <ProfileCard employee={employee} teamName={teams[employee.team_id]}
+                   onDeptClick={canOpenDept ? onDeptClick : null} />
+      {teamMembers.length > 0 && (
+        <>
+          <h2 className="section-title">Моя команда · {teamMembers.length}</h2>
+          <NameList employees={teamMembers} onEmployeeClick={onEmployeeClick} />
+        </>
+      )}
     </>
   )
 }
 
-function PeopleTable({ employees, teams, canManage, scopeLabel, form, onChange, onCreate, onDelete, onEdit }) {
+// Детальная карточка выбранного сотрудника.
+function EmployeeDetail({ employee, teams, onBack, onDeptClick }) {
+  return (
+    <>
+      <button className="btn-ghost back" onClick={onBack}>← Назад</button>
+      <ProfileCard employee={employee} teamName={teams[employee.team_id]} onDeptClick={onDeptClick} />
+    </>
+  )
+}
+
+// Страница отдела: название, количество, список сотрудников.
+function DepartmentView({ dept, employees, teams, canManage, onBack, onEmployeeClick, onEdit, onDelete }) {
+  return (
+    <>
+      <button className="btn-ghost back" onClick={onBack}>← Назад</button>
+      <PeopleTable
+        title={`Отдел: ${dept}`}
+        subtitle={`${employees.length} сотрудников`}
+        employees={employees}
+        teams={teams}
+        canManage={canManage}
+        showForm={false}
+        onDelete={onDelete}
+        onEdit={onEdit}
+        onEmployeeClick={onEmployeeClick}
+        onDeptClick={null}
+      />
+    </>
+  )
+}
+
+// Компактный список имён (кликабельных).
+function NameList({ employees, onEmployeeClick }) {
+  return (
+    <ul className="name-list">
+      {employees.map((e) => (
+        <li key={e.id}>
+          <button className="link-btn" onClick={() => onEmployeeClick(e.id)}>{e.full_name}</button>
+          <span className="muted"> — {e.position}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function PeopleTable({ title, subtitle, employees, teams, canManage, showForm, form, onChange,
+                       onCreate, onDelete, onEdit, onEmployeeClick, onDeptClick }) {
   return (
     <>
       <div className="section-head">
-        <h2 className="section-title">Сотрудники</h2>
-        <span className="muted">{scopeLabel} · {employees.length}</span>
+        <h2 className="section-title">{title}</h2>
+        <span className="muted">{subtitle}</span>
       </div>
 
-      {canManage && (
+      {showForm && (
         <form className="form card" onSubmit={onCreate}>
           <input name="full_name" placeholder="ФИО" value={form.full_name} onChange={onChange} required />
           <input name="email" placeholder="Email" type="email" value={form.email} onChange={onChange} required />
@@ -194,9 +263,15 @@ function PeopleTable({ employees, teams, canManage, scopeLabel, form, onChange, 
             {employees.map((emp) => (
               <tr key={emp.id}>
                 <td className="muted">{emp.id}</td>
-                <td>{emp.full_name}</td>
+                <td>
+                  <button className="link-btn" onClick={() => onEmployeeClick(emp.id)}>{emp.full_name}</button>
+                </td>
                 <td>{emp.position}</td>
-                <td>{emp.department}</td>
+                <td>
+                  {onDeptClick
+                    ? <button className="link-btn" onClick={() => onDeptClick(emp.department)}>{emp.department}</button>
+                    : emp.department}
+                </td>
                 <td>{teams[emp.team_id] || '—'}</td>
                 <td>{emp.grade || '—'}</td>
                 {canManage && <td>{formatMoney(emp.salary) || '—'}</td>}
