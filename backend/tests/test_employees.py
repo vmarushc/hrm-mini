@@ -212,6 +212,16 @@ def test_hr_can_upload_photo(client, make_user, auth_headers, session):
     assert r.json()["photo_url"].startswith(f"/api/uploads/emp_{emp.id}")
 
 
+def test_list_pagination(client, make_user, auth_headers, session):
+    for i in range(5):
+        _add_employee(session, f"Emp {i}", "Eng", email=f"e{i}@ex.com")
+    make_user("hr@ex.com", Role.hr)
+    h = auth_headers("hr@ex.com")
+    assert len(client.get("/employees?limit=2", headers=h).json()) == 2
+    assert len(client.get("/employees?limit=2&offset=4", headers=h).json()) == 1  # 5 всего
+    assert client.get("/employees?limit=0", headers=h).status_code == 400
+
+
 def test_list_status_filter(client, make_user, auth_headers, session):
     _add_employee(session, "Active One", "Eng")
     ex = _add_employee(session, "Ex One", "Eng")

@@ -12,7 +12,5 @@ psycopg[binary]==3.2.13
 PyJWT==2.10.1            # создание/проверка JWT-токенов
 bcrypt==4.2.1           # хеширование паролей
 python-multipart==0.0.20  # чтение form-data (нужно для формы логина OAuth2)
-
-# Для тестов (шаг 4). httpx нужен FastAPI TestClient'у.
-pytest==8.3.4
-httpx==0.28.1
+pydantic-settings==2.16.4  # типизированный конфиг из окружения
+alembic==1.20.1          # миграции схемы БД

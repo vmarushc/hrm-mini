@@ -1,20 +1,19 @@
 import { useState } from 'react'
 import { login } from './api'
 
-// Экран входа. При успехе зовёт onLogin() — родитель (App) перезагрузит данные.
-function Login({ onLogin }) {
+function Login({ onLogin }: { onLogin: () => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState(null)
+  const [error, setError] = useState<string | null>(null)
 
-  async function handleSubmit(e) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
     try {
-      await login(email, password)   // сохранит токен в localStorage
+      await login(email, password)
       onLogin()
     } catch (err) {
-      setError(err.message)
+      setError((err as Error).message)
     }
   }
 

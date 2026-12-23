@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { apiFetch } from './api'
 
-// Экран/модалка смены пароля. forced=true — обязательная смена (временный пароль).
-function ChangePassword({ forced, onDone, onCancel }) {
+function ChangePassword({ forced, onDone, onCancel }:
+  { forced?: boolean; onDone: () => void; onCancel?: () => void }) {
   const [pw1, setPw1] = useState('')
   const [pw2, setPw2] = useState('')
-  const [error, setError] = useState(null)
+  const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  async function submit(e) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
     if (pw1.length < 8) { setError('Минимум 8 символов'); return }
@@ -21,7 +21,7 @@ function ChangePassword({ forced, onDone, onCancel }) {
       })
       if (!res.ok) throw new Error('Не удалось сменить пароль')
       onDone()
-    } catch (err) { setError(err.message) } finally { setBusy(false) }
+    } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
 
   return (
@@ -34,7 +34,7 @@ function ChangePassword({ forced, onDone, onCancel }) {
         <input type="password" placeholder="Повторите пароль" value={pw2}
                onChange={(e) => setPw2(e.target.value)} required />
         <button type="submit" disabled={busy}>{busy ? '…' : 'Сохранить пароль'}</button>
-        {!forced && <button type="button" className="btn-ghost" onClick={onCancel}>Отмена</button>}
+        {!forced && onCancel && <button type="button" className="btn-ghost" onClick={onCancel}>Отмена</button>}
       </form>
       {error && <p className="error">{error}</p>}
     </div>

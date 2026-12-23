@@ -1,48 +1,77 @@
-import { useState } from 'react'
-import { apiFetch } from './api'
+import { useState, type ReactNode } from 'react'
+import { apiFetch, apiSend } from './api'
+import type { Employee, Options } from './types'
 
-const STATUS_LABEL = { active: 'Работает', terminated: 'Уволен' }
+const STATUS_LABEL: Record<string, string> = { active: 'Работает', terminated: 'Уволен' }
 
-export function formatMoney(amount) {
+export function formatMoney(amount: number | null | undefined): string | null {
   if (amount == null) return null
   return amount.toLocaleString('ru-RU') + ' ₽'
 }
 
-const EMPTY = {
+type Form = Record<string, string>
+
+const EMPTY: Form = {
   full_name: '', email: '', position: '', department: '', project: '',
   grade: '', salary: '', hire_date: '', work_phone: '', personal_phone: '',
   messenger: '', manager_id: '', team_id: '', status: 'active',
 }
 
-// Карточка сотрудника: просмотр + (для HR) редактирование прямо в карточке,
-// а также режим создания (createMode) с выпадающими списками.
+function fromEmployee(employee?: Employee): Form {
+  const f = { ...EMPTY }
+  if (employee) {
+    for (const k of Object.keys(EMPTY)) {
+      const v = (employee as unknown as Record<string, unknown>)[k]
+      if (v != null) f[k] = String(v)
+    }
+  }
+  return f
+}
+
+function buildPayload(form: Form): Record<string, unknown> {
+  const payload: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(form)) {
+    if (v === '' || v == null) continue
+    payload[k] = ['salary', 'manager_id', 'team_id'].includes(k) ? Number(v) : v
+  }
+  payload.status = form.status
+  return payload
+}
+
+interface Props {
+  employee?: Employee
+  canEdit?: boolean
+  teamName?: string
+  options: Options
+  createMode?: boolean
+  onSaved?: (e: Employee) => void
+  onDeleted?: () => void
+  onBack?: () => void
+  onDeptClick?: ((dept: string) => void) | null
+  onTeamClick?: ((teamId: number | null) => void) | null
+  onManagerClick?: ((id: number | null) => void) | null
+}
+
 function EmployeeCard({ employee, canEdit, teamName, options, createMode = false,
-                       onSaved, onDeleted, onBack, onDeptClick, onTeamClick, onManagerClick }) {
+                       onSaved, onDeleted, onBack, onDeptClick, onTeamClick, onManagerClick }: Props) {
   const [editing, setEditing] = useState(createMode)
-  const [form, setForm] = useState(() => fromEmployee(employee))
-  const [error, setError] = useState(null)
+  const [form, setForm] = useState<Form>(() => fromEmployee(employee))
+  const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [revealSalary, setRevealSalary] = useState(false)
 
-  function fromEmployeeReset() { setForm(fromEmployee(employee)) }
-  function set(k, v) { setForm({ ...form, [k]: v }) }
+  const set = (k: string, v: string) => setForm({ ...form, [k]: v })
 
-  async function save(e) {
+  async function save(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true); setError(null)
-    const payload = buildPayload(form)
     try {
-      const url = createMode ? '/employees' : `/employees/${employee.id}`
-      const method = createMode ? 'POST' : 'PATCH'
-      const res = await apiFetch(url, {
-        method, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      if (!res.ok) throw new Error('Не удалось сохранить')
-      const saved = await res.json()
+      const saved = createMode
+        ? await apiSend<Employee>('/employees', 'POST', buildPayload(form))
+        : await apiSend<Employee>(`/employees/${employee!.id}`, 'PATCH', buildPayload(form))
       setEditing(false)
       onSaved?.(saved)
-    } catch (err) { setError(err.message) } finally { setBusy(false) }
+    } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
 
   async function remove() {
@@ -52,10 +81,10 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
       const res = await apiFetch(`/employees/${employee.id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error('Не удалось удалить')
       onDeleted?.()
-    } catch (err) { setError(err.message) } finally { setBusy(false) }
+    } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
 
-  async function uploadPhoto(e) {
+  async function uploadPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file || !employee) return
     const fd = new FormData(); fd.append('file', file)
@@ -63,10 +92,9 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
       const res = await apiFetch(`/employees/${employee.id}/photo`, { method: 'POST', body: fd })
       if (!res.ok) throw new Error('Не удалось загрузить фото')
       onSaved?.(await res.json())
-    } catch (err) { setError(err.message) }
+    } catch (err) { setError((err as Error).message) }
   }
 
-  // ── Режим редактирования/создания ──
   if (editing) {
     return (
       <form className="profile card" onSubmit={save}>
@@ -74,9 +102,9 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
         <div className="edit-grid">
           <Field label="ФИО"><input value={form.full_name} onChange={(e) => set('full_name', e.target.value)} required /></Field>
           <Field label="Email"><input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} required /></Field>
-          <Field label="Должность"><ComboInput value={form.position} list="opt-positions" items={options.positions} onChange={(v) => set('position', v)} required /></Field>
-          <Field label="Отдел"><ComboInput value={form.department} list="opt-departments" items={options.departments} onChange={(v) => set('department', v)} required /></Field>
-          <Field label="Проект"><ComboInput value={form.project} list="opt-projects" items={options.projects} onChange={(v) => set('project', v)} /></Field>
+          <Field label="Должность"><input list="opt-positions" value={form.position} onChange={(e) => set('position', e.target.value)} required /></Field>
+          <Field label="Отдел"><input list="opt-departments" value={form.department} onChange={(e) => set('department', e.target.value)} required /></Field>
+          <Field label="Проект"><input list="opt-projects" value={form.project} onChange={(e) => set('project', e.target.value)} /></Field>
           <Field label="Команда">
             <select value={form.team_id} onChange={(e) => set('team_id', e.target.value)}>
               <option value="">— нет —</option>
@@ -101,9 +129,7 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
               <option value="terminated">Уволен</option>
             </select>
           </Field>
-          {!createMode && (
-            <Field label="Фото"><input type="file" accept="image/*" onChange={uploadPhoto} /></Field>
-          )}
+          {!createMode && <Field label="Фото"><input type="file" accept="image/*" onChange={uploadPhoto} /></Field>}
         </div>
 
         <datalist id="opt-positions">{options.positions.map((x) => <option key={x} value={x} />)}</datalist>
@@ -114,40 +140,35 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
         <div className="modal-actions">
           {!createMode && <button type="button" className="btn-danger" onClick={remove} disabled={busy}>Удалить</button>}
           <span style={{ flex: 1 }} />
-          <button type="button" className="btn-ghost" onClick={() => { createMode ? onBack?.() : (setEditing(false), fromEmployeeReset()) }}>Отмена</button>
+          <button type="button" className="btn-ghost"
+                  onClick={() => createMode ? onBack?.() : (setEditing(false), setForm(fromEmployee(employee)))}>Отмена</button>
           <button type="submit" disabled={busy}>{busy ? '…' : 'Сохранить'}</button>
         </div>
       </form>
     )
   }
 
-  // ── Режим просмотра ──
+  if (!employee) return null
   const initials = employee.full_name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()
   const managerName = employee.manager_name
-    || options?.managers.find((m) => m.id === employee.manager_id)?.full_name
-  const deptValue = onDeptClick
+  const deptValue: ReactNode = onDeptClick
     ? <button className="link-btn" onClick={() => onDeptClick(employee.department)}>{employee.department}</button>
     : employee.department
-
-  const mail = employee.email
-    ? <a href={`mailto:${employee.email}`}>{employee.email}</a> : '—'
-  const tel = (p) => p ? <a href={`tel:${p.replace(/[^\d+]/g, '')}`}>{p}</a> : '—'
-  const tg = employee.messenger
-    ? <a href={`https://t.me/${employee.messenger.replace(/^@/, '')}`} target="_blank" rel="noreferrer">{employee.messenger}</a>
+  const teamValue: ReactNode = teamName
+    ? (onTeamClick ? <button className="link-btn" onClick={() => onTeamClick(employee.team_id)}>{teamName}</button> : teamName)
     : '—'
-
-  const teamValue = teamName
-    ? (onTeamClick && employee.team_id
-        ? <button className="link-btn" onClick={() => onTeamClick(employee.team_id)}>{teamName}</button>
-        : teamName)
-    : '—'
-  const managerValue = managerName
+  const managerValue: ReactNode = managerName
     ? (onManagerClick && employee.manager_id
         ? <button className="link-btn" onClick={() => onManagerClick(employee.manager_id)}>{managerName}</button>
         : managerName)
     : '—'
+  const mail: ReactNode = employee.email ? <a href={`mailto:${employee.email}`}>{employee.email}</a> : '—'
+  const tel = (p: string | null): ReactNode => p ? <a href={`tel:${p.replace(/[^\d+]/g, '')}`}>{p}</a> : '—'
+  const tg: ReactNode = employee.messenger
+    ? <a href={`https://t.me/${employee.messenger.replace(/^@/, '')}`} target="_blank" rel="noreferrer">{employee.messenger}</a>
+    : '—'
 
-  const rows = [
+  const rows: [string, ReactNode][] = [
     ['Должность', employee.position],
     ['Отдел', deptValue],
     ['Команда', teamValue],
@@ -162,12 +183,10 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
     ['Статус', STATUS_LABEL[employee.status] || employee.status],
   ]
   if (employee.salary != null) {
-    const salaryVal = (
+    rows.splice(6, 0, ['Зарплата',
       <button className="link-btn" onClick={() => setRevealSalary((v) => !v)}>
         {revealSalary ? `${formatMoney(employee.salary)} (скрыть)` : '*** показать'}
-      </button>
-    )
-    rows.splice(6, 0, ['Зарплата', salaryVal])
+      </button>])
   }
 
   return (
@@ -188,33 +207,8 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
   )
 }
 
-function Field({ label, children }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="field"><span>{label}</span>{children}</label>
-}
-
-// Инпут с подсказками (datalist) — выбор существующего значения или ввод нового.
-function ComboInput({ value, list, items, onChange, required }) {
-  return <input list={list} value={value} onChange={(e) => onChange(e.target.value)} required={required} />
-}
-
-function fromEmployee(employee) {
-  if (!employee) return { ...EMPTY }
-  const f = { ...EMPTY }
-  for (const k of Object.keys(EMPTY)) {
-    if (employee[k] != null) f[k] = employee[k]
-  }
-  return f
-}
-
-function buildPayload(form) {
-  const payload = {}
-  for (const [k, v] of Object.entries(form)) {
-    if (v === '' || v == null) continue
-    if (k === 'salary' || k === 'manager_id' || k === 'team_id') payload[k] = Number(v)
-    else payload[k] = v
-  }
-  payload.status = form.status
-  return payload
 }
 
 export default EmployeeCard
