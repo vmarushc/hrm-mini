@@ -1,23 +1,37 @@
 # Прод-оверрайд. Применяется ПОВЕРХ docker-compose.yml:
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
-# Compose объединяет файлы: значения отсюда переопределяют/дополняют базовые.
+# Наружу торчит только Caddy (80/443), он терминирует HTTPS и проксирует на фронт.
 
 services:
   backend:
-    # В проде НЕ публикуем порт бэкенда наружу: доступ к API только через
-    # nginx фронтенда (/api). Меньше открытых портов = меньше поверхность атаки.
-    # Пустой список ports затирает "8000:8000" из базового файла.
-    ports: []
-    restart: always          # перезапускать контейнер при падении/перезагрузке
+    restart: always
 
   frontend:
-    ports:
-      - "80:80"              # наружу на стандартный HTTP-порт
+    # Порт наружу не публикуем — доступ только через Caddy по внутренней сети.
     restart: always
 
   db:
     restart: always
-    # Публикуем порт БД ТОЛЬКО на localhost сервера (127.0.0.1), не на 0.0.0.0.
-    # Значит: из интернета 5432 закрыт, но доступен через SSH-туннель до сервера.
+    # Порт БД только на localhost сервера (доступ через SSH-туннель, не из интернета).
     ports:
       - "127.0.0.1:5432:5432"
+
+  # Caddy: автоматический HTTPS (Let's Encrypt) + редирект http->https.
+  caddy:
+    image: caddy:2-alpine
+    restart: always
+    depends_on:
+      - frontend
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data        # здесь хранятся сертификаты (важно для продления)
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

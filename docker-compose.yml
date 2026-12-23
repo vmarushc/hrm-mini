@@ -34,16 +34,13 @@ services:
     depends_on:
       db:
         condition: service_healthy   # ждать, пока healthcheck БД не станет ok
-    ports:
-      - "8000:8000"           # опубликовать для доступа к Swagger (/docs) напрямую
+    # Порты наружу публикуются только локально (docker-compose.override.yml).
 
   # ── Фронтенд: nginx со статикой React + прокси /api ───────────────────────
   frontend:
     build: ./frontend
     depends_on:
       - backend
-    ports:
-      - "8080:80"             # открыть приложение на http://localhost:8080
 
 volumes:
   pgdata:                     # объявление именованного volume для БД

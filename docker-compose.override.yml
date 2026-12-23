@@ -1,0 +1,13 @@
+# Локальный оверрайд. Docker Compose подхватывает его АВТОМАТИЧЕСКИ при
+# `docker compose up` без -f. В проде деплой запускается с явными -f
+# (docker-compose.yml + docker-compose.prod.yml), поэтому этот файл там не применяется.
+# Назначение: публиковать порты для удобной локальной разработки.
+
+services:
+  backend:
+    ports:
+      - "8000:8000"      # Swagger/API напрямую: http://localhost:8000/docs
+
+  frontend:
+    ports:
+      - "8080:80"        # приложение: http://localhost:8080

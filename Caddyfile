@@ -1,0 +1,6 @@
+# Caddy автоматически получает и продлевает TLS-сертификат Let's Encrypt
+# для домена из переменной SITE_ADDRESS и редиректит http -> https.
+{$SITE_ADDRESS} {
+	encode gzip
+	reverse_proxy frontend:80
+}
