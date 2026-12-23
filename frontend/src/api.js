@@ -24,7 +24,8 @@ export async function apiFetch(path, options = {}) {
 
 // Логин: OAuth2 требует form-data (не JSON) с полями username/password.
 export async function login(email, password) {
-  const body = new URLSearchParams({ username: email, password })
+  // Нормализуем email (регистр/пробелы), пароль оставляем как есть.
+  const body = new URLSearchParams({ username: email.trim().toLowerCase(), password })
   const res = await fetch(`${API}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
