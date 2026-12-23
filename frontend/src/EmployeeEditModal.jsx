@@ -9,6 +9,9 @@ const FIELDS = [
   ['grade', 'Грейд', 'text'],
   ['salary', 'Зарплата (₽)', 'number'],
   ['hire_date', 'Дата найма', 'date'],
+  ['work_phone', 'Рабочий телефон', 'text'],
+  ['personal_phone', 'Личный телефон', 'text'],
+  ['messenger', 'Мессенджер', 'text'],
 ]
 
 // Модалка редактирования сотрудника (только HR). Правит поля + грузит фото.
@@ -21,6 +24,9 @@ function EmployeeEditModal({ employee, onClose, onSaved }) {
     grade: employee.grade ?? '',
     salary: employee.salary ?? '',
     hire_date: employee.hire_date ?? '',
+    work_phone: employee.work_phone ?? '',
+    personal_phone: employee.personal_phone ?? '',
+    messenger: employee.messenger ?? '',
     status: employee.status ?? 'active',
   })
   const [error, setError] = useState(null)

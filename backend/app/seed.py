@@ -104,6 +104,12 @@ def _run():
         base = SALARY_BY_GRADE.get(grade, 150000)
         return base + rng.randint(-15000, 25000)   # небольшой разброс
 
+    def phone() -> str:
+        return f"+7 9{rng.randint(10, 99)} {rng.randint(100, 999)}-{rng.randint(10, 99)}-{rng.randint(10, 99)}"
+
+    def messenger_for(first: str, last: str) -> str:
+        return "@" + _translit(first)[0].lower() + _translit(last).lower()
+
     with Session(engine) as session:
         # 1) CEO — глава компании, без команды и руководителя.
         ceo = Employee(
@@ -115,6 +121,9 @@ def _run():
             salary=SALARY_BY_GRADE["Executive"],
             hire_date=date(2019, 1, 15),
             status=EmploymentStatus.active,
+            work_phone="+7 900 000-00-01",
+            personal_phone="+7 900 000-00-02",
+            messenger="@vseverov",
         )
         session.add(ceo)
         session.commit()
@@ -146,6 +155,9 @@ def _run():
                     salary=salary_for(grade),
                     hire_date=random_hire_date(),
                     status=EmploymentStatus.active,
+                    work_phone=phone(),
+                    personal_phone=phone(),
+                    messenger=messenger_for(first, last),
                 )
                 session.add(emp)
                 session.commit()

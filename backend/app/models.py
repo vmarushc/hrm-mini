@@ -26,6 +26,9 @@ class EmployeeBase(SQLModel):
     grade: Optional[str] = None
     salary: Optional[int] = None       # зарплата; наружу маскируется по роли (см. main.py)
     photo_url: Optional[str] = None    # ссылка на загруженное фото
+    work_phone: Optional[str] = None       # рабочий телефон
+    personal_phone: Optional[str] = None   # личный телефон
+    messenger: Optional[str] = None        # контакт в мессенджере (напр. @telegram)
 
 
 # Единственный класс-таблица (table=True).
@@ -57,6 +60,9 @@ class EmployeeUpdate(SQLModel):
     grade: Optional[str] = None
     salary: Optional[int] = None
     status: Optional[EmploymentStatus] = None
+    work_phone: Optional[str] = None
+    personal_phone: Optional[str] = None
+    messenger: Optional[str] = None
 
 
 # ── Команды (оргструктура) ──────────────────────────────────────────────────

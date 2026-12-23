@@ -12,9 +12,10 @@ const ROLE_LABEL = { hr: 'HR', manager: 'Руководитель', employee: '�
 function App() {
   const [authed, setAuthed] = useState(!!getToken())
   const [me, setMe] = useState(null)
-  const [view, setView] = useState('people')   // people | recruitment | profile | department | employee
+  const [view, setView] = useState('profile')  // profile | people | org | recruitment | department | employee
   const [employees, setEmployees] = useState([])
   const [teams, setTeams] = useState({})       // id -> name
+  const [teamList, setTeamList] = useState([]) // полный список команд (для дерева)
   const [form, setForm] = useState(EMPTY_FORM)
   const [editing, setEditing] = useState(null)
   const [selectedDept, setSelectedDept] = useState(null)
@@ -35,8 +36,10 @@ function App() {
       try {
         const teamsRes = await apiFetch('/teams')
         if (teamsRes.ok) {
+          const list = await teamsRes.json()
+          setTeamList(list)
           const map = {}
-          for (const t of await teamsRes.json()) map[t.id] = t.name
+          for (const t of list) map[t.id] = t.name
           setTeams(map)
         }
       } catch { /* нет доступа к командам — не критично */ }
@@ -50,7 +53,7 @@ function App() {
   useEffect(() => { if (authed) loadData() }, [authed])
 
   function handleLogout() {
-    clearToken(); setAuthed(false); setMe(null); setEmployees([]); setView('people')
+    clearToken(); setAuthed(false); setMe(null); setEmployees([]); setView('profile')
   }
   function goTab(v) { setView(v); setSelectedDept(null); setSelectedEmpId(null) }
   function openDept(dept) { setSelectedDept(dept); setView('department') }
@@ -98,14 +101,18 @@ function App() {
 
       {(isHR || isManager) && (
         <nav className="tabs">
-          <button className={view === 'people' || view === 'department' || view === 'employee' ? 'tab active' : 'tab'}
+          <button className={view === 'profile' ? 'tab active' : 'tab'}
+                  onClick={() => goTab('profile')}>Моя карточка</button>
+          <button className={['people', 'department', 'employee'].includes(view) ? 'tab active' : 'tab'}
                   onClick={() => goTab('people')}>Сотрудники</button>
+          {isHR && (
+            <button className={view === 'org' ? 'tab active' : 'tab'}
+                    onClick={() => goTab('org')}>Оргструктура</button>
+          )}
           {isHR && (
             <button className={view === 'recruitment' ? 'tab active' : 'tab'}
                     onClick={() => goTab('recruitment')}>Найм</button>
           )}
-          <button className={view === 'profile' ? 'tab active' : 'tab'}
-                  onClick={() => goTab('profile')}>Моя карточка</button>
         </nav>
       )}
 
@@ -113,6 +120,9 @@ function App() {
 
       {isHR && view === 'recruitment' ? (
         <Recruitment />
+      ) : isHR && view === 'org' ? (
+        <OrgTree employees={employees} teamList={teamList}
+                 onEmployeeClick={openEmployee} onDeptClick={openDept} />
       ) : view === 'employee' && selectedEmp ? (
         <EmployeeDetail
           employee={selectedEmp}
@@ -227,6 +237,60 @@ function NameList({ employees, onEmployeeClick }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+// Древовидная оргструктура: сотрудники без команды (CEO) в корне,
+// затем отделы → команды (с лидом) → сотрудники. Сворачивается через <details>.
+function OrgTree({ employees, teamList, onEmployeeClick }) {
+  const noTeam = employees.filter((e) => !e.team_id)
+  const membersOf = (teamId) => employees.filter((e) => e.team_id === teamId)
+  const empById = (id) => employees.find((e) => e.id === id)
+
+  const byDept = {}
+  for (const t of teamList) (byDept[t.department] ||= []).push(t)
+
+  return (
+    <div className="org-tree">
+      <h2 className="section-title">Оргструктура</h2>
+
+      {noTeam.map((ceo) => (
+        <div className="org-ceo" key={ceo.id}>
+          <button className="link-btn" onClick={() => onEmployeeClick(ceo.id)}>{ceo.full_name}</button>
+          <span className="muted"> — {ceo.position}</span>
+        </div>
+      ))}
+
+      {Object.entries(byDept).map(([dept, teamsInDept]) => {
+        const deptCount = teamsInDept.reduce((n, t) => n + membersOf(t.id).length, 0)
+        return (
+          <details className="org-dept card" open key={dept}>
+            <summary><b>{dept}</b> <span className="muted">· {deptCount}</span></summary>
+            {teamsInDept.map((t) => {
+              const members = membersOf(t.id)
+              const lead = t.lead_id ? empById(t.lead_id) : null
+              return (
+                <details className="org-team" open key={t.id}>
+                  <summary>
+                    {t.name}
+                    {lead && <span className="muted"> · лид: {lead.full_name}</span>}
+                    <span className="muted"> · {members.length}</span>
+                  </summary>
+                  <ul className="name-list">
+                    {members.map((m) => (
+                      <li key={m.id}>
+                        <button className="link-btn" onClick={() => onEmployeeClick(m.id)}>{m.full_name}</button>
+                        <span className="muted"> — {m.position}{m.id === t.lead_id ? ' (лид)' : ''}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )
+            })}
+          </details>
+        )
+      })}
+    </div>
   )
 }
 

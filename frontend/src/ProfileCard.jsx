@@ -25,6 +25,9 @@ function ProfileCard({ employee, teamName, onDeptClick }) {
     ['Команда', teamName || '—'],
     ['Грейд', employee.grade || '—'],
     ['Email', employee.email],
+    ['Рабочий телефон', employee.work_phone || '—'],
+    ['Личный телефон', employee.personal_phone || '—'],
+    ['Мессенджер', employee.messenger || '—'],
     ['Дата найма', employee.hire_date || '—'],
     ['Статус', STATUS_LABEL[employee.status] || employee.status],
   ]
