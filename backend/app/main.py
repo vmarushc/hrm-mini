@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, select
 
-from .database import init_db, get_session, engine  # noqa: F401 (get_session used by routers)
+from .database import init_db, get_session, engine, DATABASE_URL  # noqa: F401
 from .models import User, Role
 from .security import hash_password
 from .config import settings
@@ -36,7 +36,10 @@ def bootstrap_admin() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
+    # SQLite (локальная разработка/тесты) — создаём таблицы на месте.
+    # Postgres (docker/прод) — схемой управляет Alembic (alembic upgrade head).
+    if DATABASE_URL.startswith("sqlite"):
+        init_db()
     bootstrap_admin()
     yield
 

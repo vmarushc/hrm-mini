@@ -10,10 +10,11 @@
 import random
 from datetime import date, timedelta
 
+from sqlalchemy import delete
 from sqlmodel import SQLModel, Session, select
 
 from .database import engine
-from .models import Employee, EmploymentStatus, Team, User, Role, Vacancy
+from .models import Employee, EmploymentStatus, Team, User, Role, Vacancy, Candidate
 from .security import hash_password
 
 
@@ -82,9 +83,13 @@ SALARY_BY_GRADE = {
 def _run():
     rng = random.Random(42)  # фиксированный seed -> воспроизводимые данные
 
-    # Чистим и создаём схему заново.
-    SQLModel.metadata.drop_all(engine)
+    # Схему НЕ дропаем (ей управляет Alembic); на пустой БД создаём идемпотентно.
     SQLModel.metadata.create_all(engine)
+    # Чистим данные (в порядке, безопасном для внешних ключей).
+    with Session(engine) as cleanup:
+        for model in (Candidate, Vacancy, User, Employee, Team):
+            cleanup.execute(delete(model))
+        cleanup.commit()
 
     used_emails: set[str] = set()
 
