@@ -28,7 +28,9 @@ def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
     session: Session = Depends(get_session),
 ):
-    user = session.exec(select(User).where(User.email == form_data.username)).first()
+    # Нормализуем email: без учёта регистра и крайних пробелов.
+    email = form_data.username.strip().lower()
+    user = session.exec(select(User).where(User.email == email)).first()
     # Одинаковое сообщение при неверном email и пароле — чтобы не раскрывать,
     # какие email существуют.
     if user is None or not verify_password(form_data.password, user.password_hash):
