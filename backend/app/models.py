@@ -47,6 +47,7 @@ class EmployeeCreate(EmployeeBase):
 class EmployeeRead(EmployeeBase):
     id: int
     status: EmploymentStatus
+    manager_name: Optional[str] = None   # имя прямого руководителя (вычисляется)
 
 
 # Тело PATCH /employees/{id}: присылаются только изменяемые поля.

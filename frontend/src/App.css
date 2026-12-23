@@ -191,6 +191,8 @@ details summary { user-select: none; }
 .profile-row:last-child { border-bottom: none; }
 .profile-row dt { width: 140px; color: var(--muted); font-size: 14px; margin: 0; }
 .profile-row dd { margin: 0; font-size: 14px; }
+.profile-row dd a { color: var(--primary); text-decoration: none; }
+.profile-row dd a:hover { text-decoration: underline; }
 
 /* ---- Error ---- */
 .error {

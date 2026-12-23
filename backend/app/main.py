@@ -77,10 +77,13 @@ def _user_department(user: User, session: Session):
     return emp.department if emp else None
 
 
-# Представление сотрудника наружу с маскированием зарплаты.
+# Представление сотрудника наружу: имя руководителя + маскирование зарплаты.
 # Зарплату видят только HR/CEO или сам владелец своей карточки.
-def _employee_read(emp: Employee, user: User) -> EmployeeRead:
+def _employee_read(emp: Employee, user: User, session: Session) -> EmployeeRead:
     read = EmployeeRead.model_validate(emp, from_attributes=True)
+    if emp.manager_id:
+        manager = session.get(Employee, emp.manager_id)
+        read.manager_name = manager.full_name if manager else None
     if not (user.role == Role.hr or emp.id == user.employee_id):
         read.salary = None
     return read
@@ -97,7 +100,7 @@ def create_employee(
     session.add(employee)
     session.commit()
     session.refresh(employee)
-    return _employee_read(employee, _)
+    return _employee_read(employee, _, session)
 
 
 # Область видимости: HR — все; руководитель — свой отдел; сотрудник — только себя.
@@ -123,7 +126,7 @@ def list_employees(
         # Обычный сотрудник видит только свою карточку.
         own = session.get(Employee, user.employee_id) if user.employee_id else None
         rows = [own] if own else []
-    return [_employee_read(e, user) for e in rows]
+    return [_employee_read(e, user, session) for e in rows]
 
 
 # Один сотрудник: HR — любого; руководитель — из своего отдела; сотрудник — только себя.
@@ -143,7 +146,7 @@ def get_employee(
     elif user.role == Role.employee:
         if employee.id != user.employee_id:
             raise HTTPException(status_code=403, detail="Not enough permissions")
-    return _employee_read(employee, user)
+    return _employee_read(employee, user, session)
 
 
 # PATCH: HR — любого; руководитель — свой отдел; сотрудник — нельзя.
@@ -175,7 +178,7 @@ def update_employee(
     session.add(employee)
     session.commit()
     session.refresh(employee)
-    return _employee_read(employee, user)
+    return _employee_read(employee, user, session)
 
 
 # Удаление сотрудника — только HR.
@@ -220,4 +223,4 @@ def upload_employee_photo(
     session.add(employee)
     session.commit()
     session.refresh(employee)
-    return _employee_read(employee, user)
+    return _employee_read(employee, user, session)

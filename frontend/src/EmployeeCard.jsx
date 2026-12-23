@@ -122,10 +122,18 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
 
   // ── Режим просмотра ──
   const initials = employee.full_name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()
-  const managerName = options?.managers.find((m) => m.id === employee.manager_id)?.full_name
+  const managerName = employee.manager_name
+    || options?.managers.find((m) => m.id === employee.manager_id)?.full_name
   const deptValue = onDeptClick
     ? <button className="link-btn" onClick={() => onDeptClick(employee.department)}>{employee.department}</button>
     : employee.department
+
+  const mail = employee.email
+    ? <a href={`mailto:${employee.email}`}>{employee.email}</a> : '—'
+  const tel = (p) => p ? <a href={`tel:${p.replace(/[^\d+]/g, '')}`}>{p}</a> : '—'
+  const tg = employee.messenger
+    ? <a href={`https://t.me/${employee.messenger.replace(/^@/, '')}`} target="_blank" rel="noreferrer">{employee.messenger}</a>
+    : '—'
 
   const rows = [
     ['Должность', employee.position],
@@ -134,10 +142,10 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
     ['Проект', employee.project || '—'],
     ['Руководитель', managerName || '—'],
     ['Грейд', employee.grade || '—'],
-    ['Email', employee.email],
-    ['Рабочий телефон', employee.work_phone || '—'],
-    ['Личный телефон', employee.personal_phone || '—'],
-    ['Мессенджер', employee.messenger || '—'],
+    ['Email', mail],
+    ['Рабочий телефон', tel(employee.work_phone)],
+    ['Личный телефон', tel(employee.personal_phone)],
+    ['Мессенджер (Telegram)', tg],
     ['Дата найма', employee.hire_date || '—'],
     ['Статус', STATUS_LABEL[employee.status] || employee.status],
   ]

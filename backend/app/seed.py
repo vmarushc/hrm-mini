@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from sqlmodel import SQLModel, Session, select
 
 from .database import engine
-from .models import Employee, EmploymentStatus, Team, User, Role
+from .models import Employee, EmploymentStatus, Team, User, Role, Vacancy
 from .security import hash_password
 
 
@@ -233,6 +233,18 @@ def _run():
                 messenger=messenger_for(first, last),
                 project=None,
             ))
+        session.commit()
+
+        # 5) Несколько открытых вакансий в разные отделы.
+        def team_id_of(name):
+            t = session.exec(select(Team).where(Team.name == name)).first()
+            return t.id if t else None
+        for title, dept, team_name in [
+            ("Senior Backend Engineer", "Engineering", "Platform"),
+            ("Product Manager", "Product", "Product"),
+            ("QA Engineer", "QA", "QA"),
+        ]:
+            session.add(Vacancy(title=title, department=dept, team_id=team_id_of(team_name)))
         session.commit()
 
         # Итоговая сводка.
