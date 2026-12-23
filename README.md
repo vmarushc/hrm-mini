@@ -1,8 +1,9 @@
 # Mini HRM
 
-Небольшая система учёта сотрудников (HR Management) — пет-проект, проходящий **полный цикл разработки**: от модели данных до автодеплоя на сервер.
+HR-система управления сотрудниками — пет-проект, прошедший **полный цикл разработки**:
+модель данных → API со слоями и тестами → контейнеризация → CI/CD → деплой на VPS с HTTPS.
 
-Проект демонстрирует: чистую слоёную архитектуру API, тесты, контейнеризацию и CI/CD.
+Демо-данные — вымышленная IT-компания **NorthByte** (~100 сотрудников, 13 команд).
 
 ## Стек
 
@@ -10,139 +11,138 @@
 |------|-----------|
 | Backend | Python, FastAPI, SQLModel (ORM) |
 | База данных | PostgreSQL (SQLite для локальной разработки/тестов) |
+| Auth | JWT (PyJWT), bcrypt |
 | Frontend | React + Vite |
-| Инфраструктура | Docker, docker-compose, nginx |
+| Инфраструктура | Docker, docker-compose, nginx, Caddy (авто-HTTPS) |
 | CI/CD | GitHub Actions |
 
 ## Архитектура
 
 ```
-Браузер
-   │
-   ▼
-nginx (frontend)  ──/──▶  статика React (SPA)
-   │
-   └──/api/*──▶  FastAPI (backend)  ──▶  PostgreSQL
+Браузер ──HTTPS──▶ Caddy (TLS, Let's Encrypt)
+                      │
+                      ▼
+                 nginx (frontend) ──/──▶ статика React (SPA)
+                      │
+                      └──/api/*──▶ FastAPI (backend) ──▶ PostgreSQL
 ```
 
-Фронтенд и API живут на одном origin: nginx отдаёт статику и проксирует `/api/*`
-на бэкенд. Поэтому CORS в проде не нужен (в dev то же делает прокси Vite).
+Фронтенд и API — на одном origin: nginx отдаёт статику и проксирует `/api/*` на бэкенд,
+поэтому CORS в проде не нужен. В dev то же делает прокси Vite.
 
-## Возможности (API)
+## Роли и права
 
-Полный CRUD по сотрудникам:
+Аутентификация по JWT; пароли — bcrypt-хеши. При первом старте создаётся HR-админ
+из `ADMIN_EMAIL`/`ADMIN_PASSWORD`.
 
-| Метод | Путь | Описание | Код успеха |
-|-------|------|----------|-----------|
-| POST | `/employees` | создать сотрудника | 201 |
-| GET | `/employees` | список сотрудников | 200 |
-| GET | `/employees/{id}` | один сотрудник | 200 / 404 |
-| PATCH | `/employees/{id}` | частично обновить | 200 / 404 |
-| DELETE | `/employees/{id}` | удалить | 204 / 404 |
-
-Интерактивная документация (Swagger UI) доступна на `/docs`.
-
-## Авторизация и роли
-
-Аутентификация по **JWT**: `POST /auth/login` (email+пароль, form-data) возвращает
-токен, который клиент шлёт в заголовке `Authorization: Bearer <token>`.
-Пароли хранятся как **bcrypt-хеши**. При первом старте создаётся HR-админ из
-переменных `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
-
-Три роли и их права:
-
-| Действие | Сотрудник | Руководитель | HR |
+| Действие | Сотрудник | Руководитель | HR / CEO |
 |---|---|---|---|
-| Войти, `/auth/me` | ✅ | ✅ | ✅ |
-| Список/просмотр сотрудников | свой отдел | свой отдел | все |
-| Создать сотрудника | ❌ | ❌ | ✅ |
-| Редактировать | ❌ | свой отдел | ✅ все |
-| Удалить | ❌ | ❌ | ✅ |
-| Управление пользователями (`/users`) | ❌ | ❌ | ✅ |
+| Своя карточка, `/auth/me` | ✅ | ✅ | ✅ |
+| Просмотр сотрудников | только себя | свой отдел | все |
+| Создание / удаление | ❌ | ❌ | ✅ |
+| Редактирование | ❌ | свой отдел | ✅ все |
+| Зарплаты | только свою | только свою | все (скрыты за `***`) |
+| Найм, оргструктура, управление пользователями | ❌ | ❌ | ✅ |
 
-«Свой отдел» определяется по связанной карточке сотрудника (`User.employee_id`).
+## Возможности
+
+- **Сотрудники**: полный CRUD, редактирование прямо в карточке (HR), создание через
+  пустую карточку с выпадающими списками (отдел, руководитель, команда) и вводом новых значений.
+- **Карточка**: фото (загрузка HR), зарплата (маскируется по роли), грейд, проект,
+  контакты — email (`mailto`), телефоны (`tel`), Telegram (`t.me`), прямой руководитель.
+- **Оргструктура** (HR): дерево отделов → команд → сотрудников; режимы «по отделам» и
+  «по проектам»; drag-and-drop для переноса сотрудника между группами.
+- **Найм** (HR): вакансии и воронка кандидатов (отклик → … → нанят); при найме кандидат
+  автоматически становится сотрудником.
+- **Фильтры**: действующие / бывшие сотрудники.
+- **Разделы в разработке**: отпуска, ревью сотрудников.
+
+Интерактивная документация API (Swagger UI) — на `/docs`.
+
+## API (основное)
+
+| Метод | Путь | Описание |
+|-------|------|----------|
+| POST | `/auth/login` | вход, выдаёт JWT |
+| GET | `/auth/me` | текущий пользователь |
+| GET/POST | `/employees` | список (фильтр `?status=`) / создать (HR) |
+| GET/PATCH/DELETE | `/employees/{id}` | карточка / изменить / удалить |
+| POST | `/employees/{id}/photo` | загрузка фото (HR) |
+| GET | `/teams`, `/teams/{id}` | команды и их состав |
+| POST/GET | `/vacancies` | вакансии (HR) |
+| POST/GET | `/candidates` | кандидаты; `PATCH /candidates/{id}/stage` — этап |
+| POST/GET | `/users` | управление пользователями (HR) |
 
 ## Запуск
 
-### Вариант 1 — через Docker (рекомендуется)
-
-Поднимает БД + бэкенд + фронтенд одной командой.
+### Docker (рекомендуется)
 
 ```bash
-cp .env.example .env     # при желании поменяйте пароль БД
+cp .env.example .env         # задайте секреты
 docker compose up --build
+docker compose exec backend python -m app.seed   # демо-данные NorthByte
 ```
-
 - Приложение: http://localhost:8080
 - API / Swagger: http://localhost:8000/docs
+- Демо-логины: `ceo@northbyte.io` (HR/CEO), пароль у всех учёток — `Password123!`
 
-### Вариант 2 — локально без Docker
-
-Бэкенд (использует SQLite по умолчанию):
+### Локально без Docker
 
 ```bash
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
+uvicorn app.main:app --reload        # SQLite по умолчанию
 
-Фронтенд (в отдельном терминале):
-
-```bash
-cd frontend
-npm install
-npm run dev        # http://localhost:5173
+cd ../frontend && npm install && npm run dev   # http://localhost:5173
 ```
 
 ## Тесты
 
 ```bash
-cd backend
-pytest
+cd backend && pytest          # 43 теста
 ```
+Изолированы: SQLite в памяти + подмена зависимости БД (`app.dependency_overrides`).
+Фронтенд-тесты (Vitest + RTL) — в планах.
 
-Тесты изолированы: используют SQLite в памяти и подмену зависимости БД
-(`app.dependency_overrides`), рабочие данные не затрагиваются.
-
-## Структура проекта
+## Структура
 
 ```
 hrm-mini/
 ├── backend/
 │   ├── app/
-│   │   ├── database.py      # engine, сессии, конфиг БД через DATABASE_URL
-│   │   ├── models.py        # таблица Employee + схемы Create/Read/Update
-│   │   └── main.py          # FastAPI-приложение и эндпоинты
-│   ├── tests/               # pytest (conftest с фикстурами + тесты CRUD)
-│   ├── Dockerfile
-│   └── requirements.txt
+│   │   ├── main.py            # приложение, CRUD сотрудников, загрузка фото
+│   │   ├── models.py          # таблицы и схемы (Employee, Team, User, Vacancy, Candidate)
+│   │   ├── auth.py            # логин, get_current_user, require_role
+│   │   ├── security.py        # bcrypt + JWT
+│   │   ├── users.py / teams.py / recruitment.py   # роутеры по доменам
+│   │   ├── config.py          # настройки из окружения
+│   │   ├── database.py        # engine, сессии
+│   │   └── seed.py            # демо-данные NorthByte
+│   └── tests/                 # pytest
 ├── frontend/
-│   ├── src/                 # React-компоненты
-│   ├── nginx.conf           # раздача статики + reverse proxy на /api
-│   └── Dockerfile           # multi-stage: node build -> nginx
-├── docker-compose.yml       # dev-сборка (db + backend + frontend)
-├── docker-compose.prod.yml  # прод-оверрайд (frontend:80, restart:always)
-└── .github/workflows/ci.yml # CI (тесты) + CD (SSH-деплой на VPS)
+│   ├── src/                   # React: App, EmployeeCard, Login, Recruitment
+│   ├── nginx.conf             # статика + reverse proxy /api
+│   └── Dockerfile             # multi-stage: node build -> nginx
+├── docker-compose.yml         # db + backend + frontend
+├── docker-compose.override.yml# dev-порты (только локально)
+├── docker-compose.prod.yml    # прод: Caddy (HTTPS), restart:always
+├── Caddyfile                  # авто-TLS для SITE_ADDRESS
+└── .github/workflows/ci.yml   # CI (pytest) + CD (SSH-деплой на VPS)
 ```
+
+## CI/CD и деплой
+
+- **CI** — на каждый push/PR в `main` прогоняется `pytest`.
+- **CD** — на push в `main` (после зелёных тестов, при `DEPLOY_ENABLED=true`) пайплайн по SSH
+  заходит на VPS, делает `git pull` и пересобирает контейнеры.
+- **HTTPS** — Caddy автоматически получает и продлевает сертификат Let's Encrypt для домена
+  из `SITE_ADDRESS` (без своего домена подойдёт «домен из IP» через sslip.io).
 
 ## Ключевые архитектурные решения
 
-- **Разделение схем и модели БД.** Отдельные `EmployeeCreate` / `EmployeeRead` /
-  `EmployeeUpdate` — клиент не навяжет `id`, внутренние поля не утекают наружу.
-- **Конфигурация через окружение (12-factor).** Адрес БД читается из
-  `DATABASE_URL`; секреты не хранятся в коде.
-- **Reverse proxy вместо CORS.** Один origin в dev и prod.
-- **Контейнеризация.** Воспроизводимое окружение; `docker compose up` поднимает всё.
-
-## CI/CD
-
-GitHub Actions (`.github/workflows/ci.yml`):
-
-1. **CI** — на каждый push/PR в `main` запускается `pytest`.
-2. **CD** — на push в `main` (после успешных тестов), если включён флаг
-   `DEPLOY_ENABLED`, пайплайн по SSH заходит на VPS, делает `git pull` и
-   пересобирает контейнеры (`docker compose up -d --build`).
-
-Деплой защищён: красные тесты блокируют выкатку, секреты (IP, SSH-ключ)
-хранятся в GitHub Secrets.
+- Разделение API-схем и модели БД (`EmployeeCreate`/`Read`/`Update`) — защита ввода, нет утечки полей.
+- Маскирование зарплаты на уровне API, а не только в UI.
+- Конфигурация и секреты — из окружения (12-factor); `.env` вне git.
+- Reverse proxy вместо CORS; БД не публикуется в интернет (доступ через SSH-туннель).
+- Деплой только после зелёных тестов.

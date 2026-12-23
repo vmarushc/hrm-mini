@@ -117,12 +117,20 @@ function App() {
           <button className={['people', 'department', 'employee', 'create'].includes(view) ? 'tab active' : 'tab'} onClick={() => goTab('people')}>Сотрудники</button>
           {isHR && <button className={view === 'org' ? 'tab active' : 'tab'} onClick={() => goTab('org')}>Оргструктура</button>}
           {isHR && <button className={view === 'recruitment' ? 'tab active' : 'tab'} onClick={() => goTab('recruitment')}>Найм</button>}
+          <button className={view === 'vacations' ? 'tab active' : 'tab'} onClick={() => goTab('vacations')}>Отпуска</button>
+          <button className={view === 'reviews' ? 'tab active' : 'tab'} onClick={() => goTab('reviews')}>Ревью</button>
         </nav>
       )}
 
       {error && <p className="error">{error}</p>}
 
-      {isHR && view === 'recruitment' ? (
+      {view === 'vacations' ? (
+        <Placeholder title="Отпуска"
+          text="Здесь появятся заявки на отпуска и больничные с согласованием руководителем." />
+      ) : view === 'reviews' ? (
+        <Placeholder title="Ревью сотрудников"
+          text="Здесь появятся перформанс-ревью, цели и 1:1 встречи." />
+      ) : isHR && view === 'recruitment' ? (
         <Recruitment />
       ) : isHR && view === 'org' ? (
         <OrgTree employees={employees} teamList={teamList} mode={orgMode}
@@ -269,6 +277,16 @@ function PeopleTable({ employees, teams, canManage, onEmployeeClick, onDeptClick
       </div>
       {employees.length === 0 && <p className="muted">Нет сотрудников для показа.</p>}
     </>
+  )
+}
+
+function Placeholder({ title, text }) {
+  return (
+    <div className="placeholder card">
+      <h2 className="section-title">{title}</h2>
+      <p className="muted">{text}</p>
+      <span className="role-chip">В разработке</span>
+    </div>
   )
 }
 
