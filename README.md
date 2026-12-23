@@ -12,7 +12,7 @@ HR-система управления сотрудниками — пет-пр�
 | Backend | Python, FastAPI, SQLModel (ORM) |
 | База данных | PostgreSQL (SQLite для локальной разработки/тестов) |
 | Auth | JWT (PyJWT), bcrypt |
-| Frontend | React + Vite |
+| Frontend | React + TypeScript + Vite + react-router |
 | Инфраструктура | Docker, docker-compose, nginx, Caddy (авто-HTTPS) |
 | CI/CD | GitHub Actions |
 
@@ -120,9 +120,15 @@ hrm-mini/
 │   │   ├── database.py        # engine, сессии
 │   │   └── seed.py            # демо-данные NorthByte
 │   └── tests/                 # pytest
-├── frontend/
-│   ├── src/                   # React: App, EmployeeCard, Login, Recruitment
-│   ├── nginx.conf             # статика + reverse proxy /api
+├── frontend/                  # React + TypeScript + react-router
+│   ├── src/
+│   │   ├── App.tsx            # роутер + guard авторизации
+│   │   ├── DataContext.tsx    # единый источник данных (me, сотрудники, команды)
+│   │   ├── Layout.tsx         # шапка + вкладки + Outlet
+│   │   ├── pages.tsx          # страницы (profile/people/employee/org/…)
+│   │   ├── api.ts, types.ts   # типизированный API-слой и модели
+│   │   └── *.tsx              # компоненты (EmployeeCard, OrgTree, PeopleTable…)
+│   ├── nginx.conf             # статика (+ SPA-fallback) + reverse proxy /api
 │   └── Dockerfile             # multi-stage: node build -> nginx
 ├── docker-compose.yml         # db + backend + frontend
 ├── docker-compose.override.yml# dev-порты (только локально)
