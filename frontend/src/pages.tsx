@@ -1,0 +1,158 @@
+import { useState } from 'react'
+import { useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom'
+import { useData } from './DataContext'
+import { apiSend } from './api'
+import EmployeeCard from './EmployeeCard'
+import PeopleTable from './PeopleTable'
+import NameList from './NameList'
+import OrgTree from './OrgTree'
+import Recruitment from './Recruitment'
+import Placeholder from './Placeholder'
+
+function BackBtn() {
+  const nav = useNavigate()
+  return <button className="btn-ghost back" onClick={() => nav(-1)}>← Назад</button>
+}
+
+const deptPath = (d: string) => `/departments/${encodeURIComponent(d)}`
+
+export function ProfilePage() {
+  const { me, employees, teams, options, reload } = useData()
+  const nav = useNavigate()
+  const isHR = me?.role === 'hr'
+  const isManager = me?.role === 'manager'
+  const own = employees.find((e) => e.id === me?.employee_id)
+  if (!own) return <p className="muted">Личная карточка недоступна (нет привязки к сотруднику).</p>
+  const teamMembers = isManager ? employees.filter((e) => e.team_id === own.team_id && e.id !== own.id) : []
+  return (
+    <>
+      <h2 className="section-title">Моя карточка</h2>
+      <EmployeeCard employee={own} canEdit={isHR} teamName={own.team_id != null ? teams[own.team_id] : undefined}
+        options={options} onSaved={reload}
+        onDeptClick={(isHR || isManager) ? (d) => nav(deptPath(d)) : null}
+        onTeamClick={isHR ? (tid) => nav(`/org?team=${tid}`) : null}
+        onManagerClick={isHR ? (id) => nav(`/employees/${id}`) : null} />
+      {teamMembers.length > 0 && (
+        <>
+          <h2 className="section-title">Моя команда · {teamMembers.length}</h2>
+          <NameList employees={teamMembers} onEmployeeClick={(id) => nav(`/employees/${id}`)} />
+        </>
+      )}
+    </>
+  )
+}
+
+export function PeoplePage() {
+  const { me, employees, terminated, teams, loadTerminated } = useData()
+  const nav = useNavigate()
+  const isHR = me?.role === 'hr'
+  const isManager = me?.role === 'manager'
+  const [showTerm, setShowTerm] = useState(false)
+  const list = showTerm ? terminated : employees
+  async function toggle() {
+    if (!showTerm && terminated.length === 0) await loadTerminated()
+    setShowTerm((v) => !v)
+  }
+  return (
+    <>
+      <div className="section-head">
+        <h2 className="section-title">{showTerm ? 'Бывшие сотрудники' : 'Сотрудники'}</h2>
+        <span className="muted">{isManager ? 'Ваш отдел' : 'Все'} · {list.length}</span>
+      </div>
+      {isHR && (
+        <div className="toolbar">
+          {!showTerm && <button onClick={() => nav('/employees/new')}>+ Добавить сотрудника</button>}
+          <button className="btn-ghost" onClick={toggle}>
+            {showTerm ? 'Показать действующих' : 'Показать бывших сотрудников'}
+          </button>
+        </div>
+      )}
+      <PeopleTable employees={list} teams={teams} canManage={isHR}
+        onEmployeeClick={(id) => nav(`/employees/${id}`)} onDeptClick={(d) => nav(deptPath(d))} />
+    </>
+  )
+}
+
+export function EmployeePage() {
+  const { id } = useParams()
+  const { me, employees, terminated, teams, options, reload } = useData()
+  const nav = useNavigate()
+  const isHR = me?.role === 'hr'
+  const emp = [...employees, ...terminated].find((e) => e.id === Number(id))
+  if (!emp) return <><BackBtn /><p className="muted">Сотрудник не найден.</p></>
+  const back = () => { reload(); nav('/employees') }
+  return (
+    <>
+      <BackBtn />
+      <EmployeeCard employee={emp} canEdit={isHR} teamName={emp.team_id != null ? teams[emp.team_id] : undefined}
+        options={options} onDeptClick={(d) => nav(deptPath(d))}
+        onTeamClick={isHR ? (tid) => nav(`/org?team=${tid}`) : null}
+        onManagerClick={isHR ? (mid) => nav(`/employees/${mid}`) : null}
+        onSaved={reload} onDeleted={back} />
+    </>
+  )
+}
+
+export function CreateEmployeePage() {
+  const { me, options, reload } = useData()
+  const nav = useNavigate()
+  if (me?.role !== 'hr') return <Navigate to="/profile" replace />
+  return (
+    <>
+      <BackBtn />
+      <EmployeeCard createMode canEdit options={options}
+        onSaved={() => { reload(); nav('/employees') }} onBack={() => nav('/employees')} />
+    </>
+  )
+}
+
+export function DepartmentPage() {
+  const { dept } = useParams()
+  const { employees, teams, me } = useData()
+  const nav = useNavigate()
+  const list = employees.filter((e) => e.department === dept)
+  return (
+    <>
+      <BackBtn />
+      <div className="section-head">
+        <h2 className="section-title">Отдел: {dept}</h2>
+        <span className="muted">{list.length} сотрудников</span>
+      </div>
+      <PeopleTable employees={list} teams={teams} canManage={me?.role === 'hr'}
+        onEmployeeClick={(id) => nav(`/employees/${id}`)} onDeptClick={null} />
+    </>
+  )
+}
+
+export function OrgPage() {
+  const { me, employees, teamList, reload } = useData()
+  const nav = useNavigate()
+  const [params] = useSearchParams()
+  const [mode, setMode] = useState<'dept' | 'project'>('dept')
+  if (me?.role !== 'hr') return <Navigate to="/profile" replace />
+  const highlight = params.get('team') ? Number(params.get('team')) : null
+
+  async function move(empId: number, field: 'department' | 'project', value: string) {
+    const body = field === 'department' ? { department: value, team_id: null } : { [field]: value }
+    try { await apiSend(`/employees/${empId}`, 'PATCH', body); reload() }
+    catch { /* ignore */ }
+  }
+  return (
+    <OrgTree employees={employees} teamList={teamList} mode={mode} onModeChange={setMode}
+      onEmployeeClick={(id) => nav(`/employees/${id}`)} onMove={move} highlightTeamId={highlight} />
+  )
+}
+
+export function RecruitmentPage() {
+  const { me } = useData()
+  if (me?.role !== 'hr') return <Navigate to="/profile" replace />
+  return <Recruitment />
+}
+
+export function VacationsPage() {
+  return <Placeholder title="Отпуска" text="Здесь появятся заявки на отпуска и больничные с согласованием руководителем." />
+}
+
+export function ReviewsPage() {
+  return <Placeholder title="Ревью сотрудников" text="Здесь появятся перформанс-ревью, цели и 1:1 встречи." />
+}
