@@ -81,20 +81,29 @@ def create_employee(
 @router.get("", response_model=list[EmployeeRead])
 def list_employees(
     status: Literal["active", "terminated", "all"] = "active",
+    limit: Optional[int] = None,     # None = все (нужно фронту для оргструктуры)
+    offset: int = 0,
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
 ):
+    if limit is not None and not (1 <= limit <= 500):
+        raise HTTPException(status_code=400, detail="limit must be 1..500")
+
     query = select(Employee)
     if status == "active":
         query = query.where(Employee.status == EmploymentStatus.active)
     elif status == "terminated":
         query = query.where(Employee.status == EmploymentStatus.terminated)
 
+    def paginate(q):
+        q = q.offset(offset)
+        return q.limit(limit) if limit is not None else q
+
     if user.role == Role.hr:
-        rows = session.exec(query).all()
+        rows = session.exec(paginate(query)).all()
     elif user.role == Role.manager:
         dept = _user_department(user, session)
-        rows = session.exec(query.where(Employee.department == dept)).all() if dept else []
+        rows = session.exec(paginate(query.where(Employee.department == dept))).all() if dept else []
     else:
         own = session.get(Employee, user.employee_id) if user.employee_id else None
         rows = [own] if own else []
