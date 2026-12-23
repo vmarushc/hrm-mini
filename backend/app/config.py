@@ -1,15 +1,23 @@
-import os
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Настройки из окружения. Значения по умолчанию — только для локальной разработки;
-# в проде SECRET_KEY и пароль админа задаются через .env/секреты.
 
-# Ключ подписи JWT. Критический секрет.
-SECRET_KEY = os.getenv("SECRET_KEY", "dev-insecure-secret-change-me")
+class Settings(BaseSettings):
+    """Типизированный конфиг из переменных окружения (и .env, если есть)."""
 
-JWT_ALGORITHM = "HS256"
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
+    # Значения по умолчанию — только для локальной разработки.
+    secret_key: str = "dev-insecure-secret-change-me"
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60
 
-# Креды первого HR-админа для бутстрапа.
-ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@hrm.local")
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin12345")
+    # Первый HR-админ (бутстрап при пустой базе).
+    admin_email: str = "admin@hrm.local"
+    admin_password: str = "admin12345"
+
+    # Разрешённые источники для CORS (в проде доступ через reverse-proxy,
+    # нужно в основном для локального Vite dev-сервера).
+    cors_origins: list[str] = ["http://localhost:5173"]
+
+
+settings = Settings()
