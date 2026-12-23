@@ -7,3 +7,4 @@ hrm.db
 tests/
 .pytest_cache/
 pytest.ini
+uploads/

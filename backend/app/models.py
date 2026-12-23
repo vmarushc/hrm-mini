@@ -24,6 +24,8 @@ class EmployeeBase(SQLModel):
     manager_id: Optional[int] = Field(default=None, foreign_key="employee.id")  # self-ref
     hire_date: Optional[date] = None
     grade: Optional[str] = None
+    salary: Optional[int] = None       # зарплата; наружу маскируется по роли (см. main.py)
+    photo_url: Optional[str] = None    # ссылка на загруженное фото
 
 
 # Единственный класс-таблица (table=True).
@@ -53,6 +55,7 @@ class EmployeeUpdate(SQLModel):
     manager_id: Optional[int] = None
     hire_date: Optional[date] = None
     grade: Optional[str] = None
+    salary: Optional[int] = None
     status: Optional[EmploymentStatus] = None
 
 

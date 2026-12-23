@@ -66,6 +66,15 @@ DEPT_POSITION = {
 }
 GRADES = ["Junior", "Middle", "Senior"]
 
+# Базовая зарплата по грейду (руб/мес); в сиде добавляется небольшой разброс.
+SALARY_BY_GRADE = {
+    "Junior": 140000,
+    "Middle": 220000,
+    "Senior": 320000,
+    "Lead": 420000,
+    "Executive": 900000,
+}
+
 
 def _run():
     rng = random.Random(42)  # фиксированный seed -> воспроизводимые данные
@@ -91,6 +100,10 @@ def _run():
         base = date(2026, 12, 1)
         return base - timedelta(days=rng.randint(30, 5 * 365))
 
+    def salary_for(grade: str) -> int:
+        base = SALARY_BY_GRADE.get(grade, 150000)
+        return base + rng.randint(-15000, 25000)   # небольшой разброс
+
     with Session(engine) as session:
         # 1) CEO — глава компании, без команды и руководителя.
         ceo = Employee(
@@ -99,6 +112,7 @@ def _run():
             position="CEO",
             department="Executive",
             grade="Executive",
+            salary=SALARY_BY_GRADE["Executive"],
             hire_date=date(2019, 1, 15),
             status=EmploymentStatus.active,
         )
@@ -119,6 +133,7 @@ def _run():
                 first = rng.choice(FIRST_NAMES)
                 last = rng.choice(LAST_NAMES)
                 is_lead = (i == 0)  # первый в команде — тим-лид
+                grade = "Lead" if is_lead else rng.choice(GRADES)
 
                 emp = Employee(
                     full_name=f"{first} {last}",
@@ -127,7 +142,8 @@ def _run():
                     department=dept,
                     team_id=team.id,
                     manager_id=ceo.id if is_lead else None,  # лид подчиняется CEO
-                    grade="Lead" if is_lead else rng.choice(GRADES),
+                    grade=grade,
+                    salary=salary_for(grade),
                     hire_date=random_hire_date(),
                     status=EmploymentStatus.active,
                 )

@@ -2,37 +2,36 @@ import { useState, useEffect } from 'react'
 import './App.css'
 import Login from './Login'
 import Recruitment from './Recruitment'
-import ProfileCard from './ProfileCard'
+import ProfileCard, { formatMoney } from './ProfileCard'
+import EmployeeEditModal from './EmployeeEditModal'
 import { apiFetch, getToken, clearToken } from './api'
 
 const EMPTY_FORM = { full_name: '', email: '', position: '', department: '' }
-
 const ROLE_LABEL = { hr: 'HR', manager: 'Руководитель', employee: 'Сотрудник' }
 
 function App() {
   const [authed, setAuthed] = useState(!!getToken())
   const [me, setMe] = useState(null)
-  const [view, setView] = useState('people')        // 'people' | 'recruitment'
+  const [view, setView] = useState('people')        // 'people' | 'recruitment' | 'profile'
   const [employees, setEmployees] = useState([])
   const [teams, setTeams] = useState({})            // id -> name
   const [form, setForm] = useState(EMPTY_FORM)
+  const [editing, setEditing] = useState(null)      // сотрудник в режиме редактирования
   const [error, setError] = useState(null)
 
   const isHR = me?.role === 'hr'
   const isManager = me?.role === 'manager'
   const isEmployee = me?.role === 'employee'
+  const ownEmployee = employees.find((e) => e.id === me?.employee_id)
 
   async function loadData() {
     try {
       const meRes = await apiFetch('/auth/me')
-      const meData = await meRes.json()
-      setMe(meData)
+      setMe(await meRes.json())
 
       const empRes = await apiFetch('/employees')
       setEmployees(await empRes.json())
 
-      // Карта команд нужна для колонки/поля «Команда». Сотрудник без прав на
-      // список команд (403) — просто пропускаем, карта остаётся пустой.
       try {
         const teamsRes = await apiFetch('/teams')
         if (teamsRes.ok) {
@@ -108,13 +107,17 @@ function App() {
         </div>
       </header>
 
-      {/* Вкладка «Найм» доступна только HR/CEO */}
-      {isHR && (
+      {/* Руководитель и HR/CEO получают вкладки; у обычного сотрудника только его карточка */}
+      {(isHR || isManager) && (
         <nav className="tabs">
           <button className={view === 'people' ? 'tab active' : 'tab'}
                   onClick={() => setView('people')}>Сотрудники</button>
-          <button className={view === 'recruitment' ? 'tab active' : 'tab'}
-                  onClick={() => setView('recruitment')}>Найм</button>
+          {isHR && (
+            <button className={view === 'recruitment' ? 'tab active' : 'tab'}
+                    onClick={() => setView('recruitment')}>Найм</button>
+          )}
+          <button className={view === 'profile' ? 'tab active' : 'tab'}
+                  onClick={() => setView('profile')}>Моя карточка</button>
         </nav>
       )}
 
@@ -122,9 +125,8 @@ function App() {
 
       {isHR && view === 'recruitment' ? (
         <Recruitment />
-      ) : isEmployee ? (
-        // Сотрудник видит только свою карточку.
-        <PersonalView employee={employees[0]} teamName={teams[employees[0]?.team_id]} />
+      ) : isEmployee || view === 'profile' ? (
+        <PersonalView employee={ownEmployee} teamName={teams[ownEmployee?.team_id]} />
       ) : (
         <PeopleTable
           employees={employees}
@@ -135,15 +137,23 @@ function App() {
           onChange={handleChange}
           onCreate={handleCreate}
           onDelete={handleDelete}
+          onEdit={setEditing}
+        />
+      )}
+
+      {editing && (
+        <EmployeeEditModal
+          employee={editing}
+          onClose={() => setEditing(null)}
+          onSaved={loadData}
         />
       )}
     </div>
   )
 }
 
-// Личная карточка для роли «Сотрудник».
 function PersonalView({ employee, teamName }) {
-  if (!employee) return <p className="muted">Карточка сотрудника не найдена.</p>
+  if (!employee) return <p className="muted">Личная карточка недоступна (нет привязки к сотруднику).</p>
   return (
     <>
       <h2 className="section-title">Моя карточка</h2>
@@ -152,8 +162,7 @@ function PersonalView({ employee, teamName }) {
   )
 }
 
-// Таблица сотрудников для ролей «Руководитель» (только просмотр) и «HR» (+управление).
-function PeopleTable({ employees, teams, canManage, scopeLabel, form, onChange, onCreate, onDelete }) {
+function PeopleTable({ employees, teams, canManage, scopeLabel, form, onChange, onCreate, onDelete, onEdit }) {
   return (
     <>
       <div className="section-head">
@@ -177,6 +186,7 @@ function PeopleTable({ employees, teams, canManage, scopeLabel, form, onChange, 
             <tr>
               <th>ID</th><th>ФИО</th><th>Должность</th>
               <th>Отдел</th><th>Команда</th><th>Грейд</th>
+              {canManage && <th>Зарплата</th>}
               {canManage && <th></th>}
             </tr>
           </thead>
@@ -189,8 +199,10 @@ function PeopleTable({ employees, teams, canManage, scopeLabel, form, onChange, 
                 <td>{emp.department}</td>
                 <td>{teams[emp.team_id] || '—'}</td>
                 <td>{emp.grade || '—'}</td>
+                {canManage && <td>{formatMoney(emp.salary) || '—'}</td>}
                 {canManage && (
-                  <td>
+                  <td className="row-actions">
+                    <button className="btn-ghost" onClick={() => onEdit(emp)}>Ред.</button>
                     <button className="btn-danger" onClick={() => onDelete(emp.id)}>Удалить</button>
                   </td>
                 )}

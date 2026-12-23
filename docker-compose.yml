@@ -34,6 +34,8 @@ services:
     depends_on:
       db:
         condition: service_healthy   # ждать, пока healthcheck БД не станет ok
+    volumes:
+      - uploads:/app/uploads         # загруженные фото переживают пересборку
     # Порты наружу публикуются только локально (docker-compose.override.yml).
 
   # ── Фронтенд: nginx со статикой React + прокси /api ───────────────────────
@@ -43,4 +45,5 @@ services:
       - backend
 
 volumes:
-  pgdata:                     # объявление именованного volume для БД
+  pgdata:                     # данные БД
+  uploads:                    # загруженные фото сотрудников

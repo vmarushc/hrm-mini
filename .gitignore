@@ -17,6 +17,10 @@ env/
 .idea/
 .vscode/
 
-# ---- Node / фронтенд (появится на шаге 6) ----
+# ---- Node / фронтенд ----
 node_modules/
 dist/
+
+# ---- Загруженные файлы ----
+uploads/
+backend/uploads/

@@ -155,3 +155,67 @@ def test_delete_as_employee_forbidden(client, make_user, auth_headers, session):
     make_user("emp@ex.com", Role.employee)
     r = client.delete(f"/employees/{emp.id}", headers=auth_headers("emp@ex.com"))
     assert r.status_code == 403
+
+
+# ── Видимость зарплаты ────────────────────────────────────────────────────────
+def _set_salary(session, emp, amount):
+    emp.salary = amount
+    session.add(emp)
+    session.commit()
+
+
+def test_salary_visible_to_hr(client, make_user, auth_headers, session):
+    emp = _add_employee(session, "Rich", "Eng")
+    _set_salary(session, emp, 300000)
+    make_user("hr@ex.com", Role.hr)
+    r = client.get(f"/employees/{emp.id}", headers=auth_headers("hr@ex.com"))
+    assert r.json()["salary"] == 300000
+
+
+def test_salary_hidden_from_manager(client, make_user, auth_headers, session):
+    mgr_card = _add_employee(session, "Boss", "Eng")
+    sub = _add_employee(session, "Sub", "Eng")
+    _set_salary(session, sub, 200000)
+    make_user("mgr@ex.com", Role.manager, employee_id=mgr_card.id)
+    r = client.get(f"/employees/{sub.id}", headers=auth_headers("mgr@ex.com"))
+    assert r.status_code == 200
+    assert r.json()["salary"] is None       # чужую зарплату руководитель не видит
+
+
+def test_employee_sees_own_salary(client, make_user, auth_headers, session):
+    card = _add_employee(session, "Me", "Eng")
+    _set_salary(session, card, 190000)
+    make_user("emp@ex.com", Role.employee, employee_id=card.id)
+    r = client.get(f"/employees/{card.id}", headers=auth_headers("emp@ex.com"))
+    assert r.json()["salary"] == 190000     # свою — видит
+
+
+def test_manager_cannot_change_salary(client, make_user, auth_headers, session):
+    mgr_card = _add_employee(session, "Boss", "Eng")
+    sub = _add_employee(session, "Sub", "Eng")
+    _set_salary(session, sub, 100000)
+    make_user("mgr@ex.com", Role.manager, employee_id=mgr_card.id)
+    client.patch(f"/employees/{sub.id}", json={"salary": 999999},
+                 headers=auth_headers("mgr@ex.com"))
+    session.refresh(sub)
+    assert sub.salary == 100000             # зарплату меняет только HR
+
+
+# ── Загрузка фото ─────────────────────────────────────────────────────────────
+def test_hr_can_upload_photo(client, make_user, auth_headers, session):
+    emp = _add_employee(session, "Pic", "Eng")
+    make_user("hr@ex.com", Role.hr)
+    r = client.post(f"/employees/{emp.id}/photo",
+                    files={"file": ("avatar.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+                    headers=auth_headers("hr@ex.com"))
+    assert r.status_code == 200
+    assert r.json()["photo_url"].startswith(f"/api/uploads/emp_{emp.id}")
+
+
+def test_non_hr_cannot_upload_photo(client, make_user, auth_headers, session):
+    emp = _add_employee(session, "Pic", "Eng")
+    make_user("emp@ex.com", Role.employee)
+    r = client.post(f"/employees/{emp.id}/photo",
+                    files={"file": ("a.png", b"x", "image/png")},
+                    headers=auth_headers("emp@ex.com"))
+    assert r.status_code == 403
