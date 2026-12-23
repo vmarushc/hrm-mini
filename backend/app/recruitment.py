@@ -83,8 +83,7 @@ def list_candidates(
     return session.exec(query).all()
 
 
-# Перевод кандидата по этапам воронки.
-# Если новый этап = hired -> создаём из кандидата сотрудника (замыкаем цикл).
+# Перевод кандидата по этапам воронки; переход в hired создаёт сотрудника.
 @router.patch("/candidates/{candidate_id}/stage", response_model=CandidateRead)
 def move_candidate_stage(
     candidate_id: int,

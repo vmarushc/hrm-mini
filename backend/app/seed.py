@@ -1,11 +1,10 @@
-"""Сид-скрипт: наполняет БД вымышленной IT-компанией NorthByte (~100 человек).
+"""Сид-скрипт: наполняет БД демо-данными (компания NorthByte, ~100 человек).
 
 Запуск:
-    python -m app.seed            # локально (по умолчанию SQLite hrm.db)
-    docker compose exec backend python -m app.seed   # внутрь контейнера (Postgres)
+    python -m app.seed
+    docker compose exec backend python -m app.seed
 
-ВНИМАНИЕ: скрипт ПЕРЕСОЗДАЁТ таблицы (drop_all + create_all) — все данные стираются.
-Это фикстуры для демо/разработки, не для прода с реальными данными.
+ВНИМАНИЕ: пересоздаёт таблицы (drop_all + create_all) — все данные стираются.
 """
 
 import random
@@ -78,7 +77,6 @@ def _run():
     used_emails: set[str] = set()
 
     def make_email(first: str, last: str) -> str:
-        # Транслитерация не делаем для краткости: берём латиницу из позиции в пуле.
         base = f"{_translit(first)}.{_translit(last)}".lower()
         email = f"{base}@northbyte.io"
         i = 2

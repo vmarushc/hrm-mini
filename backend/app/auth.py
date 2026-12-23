@@ -13,29 +13,24 @@ from .security import verify_password, create_access_token, decode_access_token
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-# oauth2_scheme — "как доставать токен из запроса". Ищет заголовок
-# Authorization: Bearer <token>. tokenUrl указывает, где получать токен
-# (используется в Swagger-кнопке Authorize).
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 
 
-# Формат ответа логина: клиент сохранит access_token и будет слать его обратно.
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
 
 
 # ── Логин ─────────────────────────────────────────────────────────────────
-# OAuth2PasswordRequestForm читает поля username/password из form-data
-# (стандарт OAuth2). username у нас = email.
+# username в form-data = email.
 @router.post("/login", response_model=Token)
 def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
     session: Session = Depends(get_session),
 ):
     user = session.exec(select(User).where(User.email == form_data.username)).first()
-    # Одно и то же сообщение и при неверном email, и при неверном пароле —
-    # чтобы не подсказывать атакующему, какой email существует.
+    # Одинаковое сообщение при неверном email и пароле — чтобы не раскрывать,
+    # какие email существуют.
     if user is None or not verify_password(form_data.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -57,7 +52,7 @@ def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        payload = decode_access_token(token)      # проверит подпись и срок
+        payload = decode_access_token(token)
         user_id = int(payload["sub"])
     except (jwt.PyJWTError, KeyError, ValueError):
         raise credentials_exception
@@ -68,7 +63,6 @@ def get_current_user(
 
 
 # ── Зависимость-фабрика: проверка роли ──────────────────────────────────────
-# Использование в эндпоинте: user: User = Depends(require_role(Role.hr))
 def require_role(*roles: Role):
     def checker(user: User = Depends(get_current_user)) -> User:
         if user.role not in roles:

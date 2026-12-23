@@ -118,7 +118,7 @@ function Recruitment() {
               <div className="rec-head">
                 <h2>{selected.title}</h2>
                 {selected.status === 'open' && (
-                  <button className="logout" onClick={() => closeVacancy(selected.id)}>
+                  <button className="btn-ghost" onClick={() => closeVacancy(selected.id)}>
                     Закрыть вакансию
                   </button>
                 )}

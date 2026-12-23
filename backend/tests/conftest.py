@@ -1,8 +1,4 @@
-"""Общие фикстуры для тестов.
-
-pytest автоматически находит этот файл и делает фикстуры доступными
-во всех тестах рядом (не нужно импортировать).
-"""
+"""Общие фикстуры для тестов."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,16 +12,12 @@ from app.security import hash_password
 
 
 # ── Фикстура session ────────────────────────────────────────────────────────
-# Поднимаем ОТДЕЛЬНУЮ базу SQLite прямо в оперативной памяти (:memory:),
-# а не трогаем рабочий hrm.db. Нюансы:
-#   - check_same_thread=False: TestClient может ходить из другого потока;
-#   - StaticPool: держим ОДНО соединение, иначе каждая новая связь получила бы
-#     СВОЮ пустую :memory:-базу, и таблицы "исчезали" бы между запросами.
-# Фикстура создаёт таблицы перед тестом и удаляет после -> чистая база на тест.
+# Отдельная SQLite-база в памяти на каждый тест (рабочий hrm.db не трогаем).
+# StaticPool держит одно соединение, иначе :memory:-база терялась бы между запросами.
 @pytest.fixture(name="session")
 def session_fixture():
     engine = create_engine(
-        "sqlite://",  # пустой путь = база в памяти
+        "sqlite://",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
@@ -36,10 +28,7 @@ def session_fixture():
 
 
 # ── Фикстура client ─────────────────────────────────────────────────────────
-# Даёт готовый HTTP-клиент к нашему приложению. Главное здесь —
-# dependency_overrides: подменяем настоящий get_session на тестовый,
-# который отдаёт сессию к базе-в-памяти из фикстуры session.
-# После теста очищаем подмену, чтобы не протекала в другие тесты.
+# HTTP-клиент с подменой get_session на тестовую сессию из фикстуры session.
 @pytest.fixture(name="client")
 def client_fixture(session: Session):
     def get_session_override():
@@ -52,8 +41,7 @@ def client_fixture(session: Session):
 
 
 # ── Фикстура make_user ───────────────────────────────────────────────────────
-# Фабрика: создаёт пользователя с заданной ролью (и опционально привязкой к
-# сотруднику для охвата по отделу). Пароль по умолчанию одинаковый — "pw12345".
+# Фабрика пользователей с заданной ролью и опциональной привязкой к сотруднику.
 @pytest.fixture(name="make_user")
 def make_user_fixture(session: Session):
     def _make(email: str, role: Role, employee_id: int | None = None,
@@ -73,7 +61,7 @@ def make_user_fixture(session: Session):
 
 
 # ── Фикстура auth_headers ────────────────────────────────────────────────────
-# Логинится указанным пользователем и возвращает готовый заголовок Authorization.
+# Логинится пользователем и возвращает заголовок Authorization.
 @pytest.fixture(name="auth_headers")
 def auth_headers_fixture(client: TestClient):
     def _headers(email: str, password: str = "pw12345") -> dict:

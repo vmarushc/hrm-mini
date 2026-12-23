@@ -1,7 +1,4 @@
-"""Тесты CRUD сотрудников с учётом ролей и охвата по отделам.
-
-Фикстуры (conftest.py): client, make_user, auth_headers, session.
-"""
+"""Тесты CRUD сотрудников с учётом ролей и охвата по отделам."""
 
 from app.models import Role, Employee
 
@@ -30,7 +27,6 @@ def _add_employee(session, full_name, department, email=None):
 
 # ── Аутентификация обязательна ────────────────────────────────────────────────
 def test_list_requires_auth(client):
-    # Без токена — 401.
     assert client.get("/employees").status_code == 401
 
 
@@ -73,15 +69,25 @@ def test_list_as_hr_sees_all(client, make_user, auth_headers, session):
     assert len(r.json()) == 2
 
 
-def test_list_as_employee_sees_own_department(client, make_user, auth_headers, session):
-    emp_card = _add_employee(session, "Me", "People")   # карточка сотрудника
-    _add_employee(session, "Colleague", "People")       # коллега из того же отдела
-    _add_employee(session, "Stranger", "Eng")           # из другого отдела
+def test_list_as_employee_sees_only_self(client, make_user, auth_headers, session):
+    emp_card = _add_employee(session, "Me", "People")
+    _add_employee(session, "Colleague", "People")       # тот же отдел
+    _add_employee(session, "Stranger", "Eng")           # другой отдел
     make_user("emp@ex.com", Role.employee, employee_id=emp_card.id)
     r = client.get("/employees", headers=auth_headers("emp@ex.com"))
     assert r.status_code == 200
-    depts = {e["department"] for e in r.json()}
-    assert depts == {"People"}          # только свой отдел
+    assert len(r.json()) == 1
+    assert r.json()[0]["full_name"] == "Me"
+
+
+def test_list_as_manager_sees_department(client, make_user, auth_headers, session):
+    mgr_card = _add_employee(session, "Boss", "People")
+    _add_employee(session, "Colleague", "People")
+    _add_employee(session, "Stranger", "Eng")
+    make_user("mgr@ex.com", Role.manager, employee_id=mgr_card.id)
+    r = client.get("/employees", headers=auth_headers("mgr@ex.com"))
+    assert r.status_code == 200
+    assert {e["department"] for e in r.json()} == {"People"}
     assert len(r.json()) == 2
 
 

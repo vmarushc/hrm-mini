@@ -12,14 +12,14 @@ from .auth import require_role
 router = APIRouter(prefix="/users", tags=["users"])
 
 
-# СОЗДАТЬ пользователя. Пароль приходит в открытом виде — сразу хешируем.
+# Создание пользователя. Пароль приходит в открытом виде и сразу хешируется.
 @router.post("", response_model=UserRead, status_code=201)
 def create_user(
     data: UserCreate,
     session: Session = Depends(get_session),
     _: User = Depends(require_role(Role.hr)),
 ):
-    # Email — логин, он уникален. Дубликат -> 409 Conflict.
+    # Email уникален: дубликат -> 409.
     if session.exec(select(User).where(User.email == data.email)).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                             detail="Email already registered")
@@ -35,7 +35,6 @@ def create_user(
     return user
 
 
-# СПИСОК пользователей.
 @router.get("", response_model=list[UserRead])
 def list_users(
     session: Session = Depends(get_session),
