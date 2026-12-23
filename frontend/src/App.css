@@ -164,6 +164,10 @@ details summary { user-select: none; }
 /* draggable items */
 .org-team .name-list li[draggable="true"], .org-dept .name-list li[draggable="true"] { cursor: grab; }
 .org-dept.card { transition: background 0.15s; }
+.org-team.highlight {
+  background: #eff6ff; border: 1px solid var(--primary);
+  border-radius: 10px; padding: 8px 12px;
+}
 
 /* ---- Modal ---- */
 .modal-overlay {

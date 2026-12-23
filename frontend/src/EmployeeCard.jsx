@@ -17,7 +17,7 @@ const EMPTY = {
 // Карточка сотрудника: просмотр + (для HR) редактирование прямо в карточке,
 // а также режим создания (createMode) с выпадающими списками.
 function EmployeeCard({ employee, canEdit, teamName, options, createMode = false,
-                       onSaved, onDeleted, onBack, onDeptClick }) {
+                       onSaved, onDeleted, onBack, onDeptClick, onTeamClick, onManagerClick }) {
   const [editing, setEditing] = useState(createMode)
   const [form, setForm] = useState(() => fromEmployee(employee))
   const [error, setError] = useState(null)
@@ -135,12 +135,23 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
     ? <a href={`https://t.me/${employee.messenger.replace(/^@/, '')}`} target="_blank" rel="noreferrer">{employee.messenger}</a>
     : '—'
 
+  const teamValue = teamName
+    ? (onTeamClick && employee.team_id
+        ? <button className="link-btn" onClick={() => onTeamClick(employee.team_id)}>{teamName}</button>
+        : teamName)
+    : '—'
+  const managerValue = managerName
+    ? (onManagerClick && employee.manager_id
+        ? <button className="link-btn" onClick={() => onManagerClick(employee.manager_id)}>{managerName}</button>
+        : managerName)
+    : '—'
+
   const rows = [
     ['Должность', employee.position],
     ['Отдел', deptValue],
-    ['Команда', teamName || '—'],
+    ['Команда', teamValue],
     ['Проект', employee.project || '—'],
-    ['Руководитель', managerName || '—'],
+    ['Руководитель', managerValue],
     ['Грейд', employee.grade || '—'],
     ['Email', mail],
     ['Рабочий телефон', tel(employee.work_phone)],

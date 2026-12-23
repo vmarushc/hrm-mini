@@ -20,6 +20,7 @@ function App() {
   const [selectedDept, setSelectedDept] = useState(null)
   const [selectedEmpId, setSelectedEmpId] = useState(null)
   const [orgMode, setOrgMode] = useState('dept')  // dept | project
+  const [highlightTeam, setHighlightTeam] = useState(null)
   const [error, setError] = useState(null)
 
   const isHR = me?.role === 'hr'
@@ -27,12 +28,16 @@ function App() {
   const isEmployee = me?.role === 'employee'
   const ownEmployee = employees.find((e) => e.id === me?.employee_id)
 
+  // В дропдаун руководителя — только лиды команд и сотрудники без команды (CEO).
+  const leadIds = new Set(teamList.map((t) => t.lead_id).filter(Boolean))
   const options = {
     departments: uniq([...teamList.map((t) => t.department), ...employees.map((e) => e.department)]),
     positions: uniq(employees.map((e) => e.position)),
     projects: uniq(employees.map((e) => e.project)),
     teams: teamList,
-    managers: employees.map((e) => ({ id: e.id, full_name: e.full_name })),
+    managers: employees
+      .filter((e) => leadIds.has(e.id) || !e.team_id)
+      .map((e) => ({ id: e.id, full_name: e.full_name })),
   }
 
   async function loadData() {
@@ -63,6 +68,7 @@ function App() {
   function goTab(v) { setView(v); setSelectedDept(null); setSelectedEmpId(null) }
   function openDept(dept) { setSelectedDept(dept); setView('department') }
   function openEmployee(id) { setSelectedEmpId(id); setView('employee') }
+  function openTeam(teamId) { setOrgMode('dept'); setHighlightTeam(teamId); setView('org') }
 
   async function toggleTerminated() {
     const next = !showTerminated
@@ -120,7 +126,8 @@ function App() {
         <Recruitment />
       ) : isHR && view === 'org' ? (
         <OrgTree employees={employees} teamList={teamList} mode={orgMode}
-                 onModeChange={setOrgMode} onEmployeeClick={openEmployee} onMove={moveEmployee} />
+                 onModeChange={setOrgMode} onEmployeeClick={openEmployee} onMove={moveEmployee}
+                 highlightTeamId={highlightTeam} />
       ) : view === 'create' ? (
         <>
           <button className="btn-ghost back" onClick={() => goTab('people')}>← Назад</button>
@@ -132,6 +139,7 @@ function App() {
           <button className="btn-ghost back" onClick={() => goTab('people')}>← Назад</button>
           <EmployeeCard employee={selectedEmp} canEdit={isHR} teamName={teams[selectedEmp.team_id]}
                         options={options} onDeptClick={openDept}
+                        onTeamClick={isHR ? openTeam : null} onManagerClick={isHR ? openEmployee : null}
                         onSaved={afterSave} onDeleted={afterDelete} />
         </>
       ) : view === 'department' && selectedDept ? (
@@ -144,6 +152,7 @@ function App() {
           teamMembers={isManager && ownEmployee
             ? employees.filter((e) => e.team_id === ownEmployee.team_id && e.id !== ownEmployee.id) : []}
           canEdit={isHR} onEmployeeClick={openEmployee} onDeptClick={(isHR || isManager) ? openDept : null}
+          onTeamClick={isHR ? openTeam : null} onManagerClick={isHR ? openEmployee : null}
           onSaved={() => loadData()} />
       ) : (
         <PeopleView
@@ -156,13 +165,15 @@ function App() {
   )
 }
 
-function PersonalView({ employee, teams, teamMembers, canEdit, options, onEmployeeClick, onDeptClick, onSaved }) {
+function PersonalView({ employee, teams, teamMembers, canEdit, options, onEmployeeClick, onDeptClick,
+                       onTeamClick, onManagerClick, onSaved }) {
   if (!employee) return <p className="muted">Личная карточка недоступна (нет привязки к сотруднику).</p>
   return (
     <>
       <h2 className="section-title">Моя карточка</h2>
       <EmployeeCard employee={employee} canEdit={canEdit} teamName={teams[employee.team_id]}
-                    options={options} onDeptClick={onDeptClick} onSaved={onSaved} />
+                    options={options} onDeptClick={onDeptClick}
+                    onTeamClick={onTeamClick} onManagerClick={onManagerClick} onSaved={onSaved} />
       {teamMembers.length > 0 && (
         <>
           <h2 className="section-title">Моя команда · {teamMembers.length}</h2>
@@ -275,7 +286,14 @@ function NameList({ employees, onEmployeeClick }) {
 }
 
 // Оргструктура с двумя режимами и drag-and-drop (перенос между группами).
-function OrgTree({ employees, teamList, mode, onModeChange, onEmployeeClick, onMove }) {
+function OrgTree({ employees, teamList, mode, onModeChange, onEmployeeClick, onMove, highlightTeamId }) {
+  useEffect(() => {
+    if (highlightTeamId && mode === 'dept') {
+      const el = document.getElementById(`team-${highlightTeamId}`)
+      if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'center' }) }
+    }
+  }, [highlightTeamId, mode])
+
   const membersOf = (teamId) => employees.filter((e) => e.team_id === teamId)
   const empById = (id) => employees.find((e) => e.id === id)
   const field = mode === 'project' ? 'project' : 'department'
@@ -324,7 +342,8 @@ function OrgTree({ employees, teamList, mode, onModeChange, onEmployeeClick, onM
                 const members = membersOf(t.id)
                 const lead = t.lead_id ? empById(t.lead_id) : null
                 return (
-                  <details className="org-team" open key={t.id}>
+                  <details className={highlightTeamId === t.id ? 'org-team highlight' : 'org-team'}
+                           id={`team-${t.id}`} open key={t.id}>
                     <summary>{t.name}{lead && <span className="muted"> · лид: {lead.full_name}</span>}<span className="muted"> · {members.length}</span></summary>
                     <ul className="name-list">
                       {members.map((m) => <EmpItem key={m.id} e={m} extra={m.id === t.lead_id ? ' (лид)' : ''} />)}
