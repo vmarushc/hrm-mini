@@ -246,12 +246,21 @@ function PeopleView({ employees, teams, canManage, showTerminated, onToggleTermi
 function PeopleTable({ employees, teams, canManage, onEmployeeClick, onDeptClick }) {
   const [revealAll, setRevealAll] = useState(false)
   const [revealed, setRevealed] = useState(() => new Set())
-  const reveal = (id) => setRevealed((prev) => new Set(prev).add(id))
+  const toggle = (id) => setRevealed((prev) => {
+    const next = new Set(prev)
+    next.has(id) ? next.delete(id) : next.add(id)
+    return next
+  })
 
   function salaryCell(emp) {
     if (emp.salary == null) return '—'
-    if (revealAll || revealed.has(emp.id)) return formatMoney(emp.salary)
-    return <button className="link-btn" onClick={() => reveal(emp.id)}>*** показать</button>
+    if (revealAll) return formatMoney(emp.salary)
+    const shown = revealed.has(emp.id)
+    return (
+      <button className="link-btn" onClick={() => toggle(emp.id)}>
+        {shown ? formatMoney(emp.salary) : '*** показать'}
+      </button>
+    )
   }
 
   return (

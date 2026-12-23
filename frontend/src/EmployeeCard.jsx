@@ -162,9 +162,11 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
     ['Статус', STATUS_LABEL[employee.status] || employee.status],
   ]
   if (employee.salary != null) {
-    const salaryVal = revealSalary
-      ? formatMoney(employee.salary)
-      : <button className="link-btn" onClick={() => setRevealSalary(true)}>*** показать</button>
+    const salaryVal = (
+      <button className="link-btn" onClick={() => setRevealSalary((v) => !v)}>
+        {revealSalary ? `${formatMoney(employee.salary)} (скрыть)` : '*** показать'}
+      </button>
+    )
     rows.splice(6, 0, ['Зарплата', salaryVal])
   }
 
