@@ -210,8 +210,25 @@ function PeopleView({ employees, teams, canManage, showTerminated, onToggleTermi
 }
 
 function PeopleTable({ employees, teams, canManage, onEmployeeClick, onDeptClick }) {
+  const [revealAll, setRevealAll] = useState(false)
+  const [revealed, setRevealed] = useState(() => new Set())
+  const reveal = (id) => setRevealed((prev) => new Set(prev).add(id))
+
+  function salaryCell(emp) {
+    if (emp.salary == null) return '—'
+    if (revealAll || revealed.has(emp.id)) return formatMoney(emp.salary)
+    return <button className="link-btn" onClick={() => reveal(emp.id)}>*** показать</button>
+  }
+
   return (
     <>
+      {canManage && (
+        <div className="toolbar">
+          <button className="btn-ghost" onClick={() => setRevealAll((v) => !v)}>
+            {revealAll ? 'Скрыть зарплаты' : 'Показать зарплаты'}
+          </button>
+        </div>
+      )}
       <div className="table-wrap">
         <table className="table">
           <thead>
@@ -233,7 +250,7 @@ function PeopleTable({ employees, teams, canManage, onEmployeeClick, onDeptClick
                 <td>{teams[emp.team_id] || '—'}</td>
                 <td>{emp.project || '—'}</td>
                 <td>{emp.grade || '—'}</td>
-                {canManage && <td>{formatMoney(emp.salary) || '—'}</td>}
+                {canManage && <td>{salaryCell(emp)}</td>}
               </tr>
             ))}
           </tbody>
