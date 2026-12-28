@@ -1,7 +1,8 @@
 import enum
-from datetime import date
+from datetime import date, datetime
 from typing import Optional
 
+from pydantic import NaiveDatetime
 from sqlmodel import SQLModel, Field
 
 
@@ -47,7 +48,8 @@ class EmployeeCreate(EmployeeBase):
 class EmployeeRead(EmployeeBase):
     id: int
     status: EmploymentStatus
-    manager_name: Optional[str] = None   # имя прямого руководителя (вычисляется)
+    manager_name: Optional[str] = None     # имя прямого руководителя (вычисляется)
+    current_status: Optional[str] = None   # "В отпуске до…" / "На встрече до…" (вычисляется)
 
 
 # Тело PATCH /employees/{id}: присылаются только изменяемые поля.
@@ -191,3 +193,59 @@ class CandidateRead(CandidateBase):
 
 class CandidateStageUpdate(SQLModel):
     stage: CandidateStage
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Отпуска (ТК РФ: 28 календ. дней/год; одна часть ≥ 14 дней) и встречи
+# ──────────────────────────────────────────────────────────────────────────
+
+class VacationStatus(str, enum.Enum):
+    pending_manager = "pending_manager"   # ждёт руководителя
+    pending_hr = "pending_hr"             # ждёт HR
+    approved = "approved"                 # одобрено
+    rejected = "rejected"                 # отклонено
+
+
+class VacationRequest(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    employee_id: int = Field(foreign_key="employee.id", index=True)
+    start_date: date
+    end_date: date
+    status: VacationStatus = Field(default=VacationStatus.pending_manager)
+    created_at: date = Field(default_factory=date.today)
+
+
+class VacationCreate(SQLModel):
+    start_date: date
+    end_date: date
+
+
+class VacationRead(SQLModel):
+    id: int
+    employee_id: int
+    employee_name: Optional[str] = None   # заполняется для календаря команды
+    start_date: date
+    end_date: date
+    days: int
+    status: VacationStatus
+
+
+class VacationBalance(SQLModel):
+    accrued: int       # накоплено всего
+    used: int          # использовано (одобренные)
+    available: int     # доступно сейчас
+
+
+class Meeting(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    employee_id: int = Field(foreign_key="employee.id", index=True)
+    title: str
+    starts_at: NaiveDatetime   # наивное MSK-время
+    ends_at: NaiveDatetime
+
+
+class MeetingRead(SQLModel):
+    id: int
+    title: str
+    starts_at: datetime
+    ends_at: datetime

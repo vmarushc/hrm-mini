@@ -15,6 +15,7 @@ from .models import (
 )
 from .auth import get_current_user, require_role
 from .storage import UPLOAD_DIR, ALLOWED_PHOTO_EXT
+from .vacations import current_status
 
 logger = logging.getLogger("hrm")
 
@@ -130,7 +131,9 @@ def get_employee(
     if employee is None:
         raise HTTPException(status_code=404, detail="Employee not found")
     _ensure_can_view(employee, user, session)
-    return _to_read(employee, user, _manager_name(employee, session))
+    read = _to_read(employee, user, _manager_name(employee, session))
+    read.current_status = current_status(employee.id, session)
+    return read
 
 
 @router.patch("/{employee_id}", response_model=EmployeeRead)

@@ -1,0 +1,221 @@
+"""Отпуска (ТК РФ) и встречи: баланс, заявки, согласование, статус сотрудника."""
+
+from datetime import date, datetime, timedelta, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlmodel import Session, select
+
+from .database import get_session
+from .models import (
+    Employee, User, Role,
+    VacationRequest, VacationCreate, VacationRead, VacationStatus, VacationBalance,
+    Meeting, MeetingRead,
+)
+from .auth import get_current_user
+
+ANNUAL_DAYS = 28       # ст. 115 ТК РФ
+MIN_REQUEST_DAYS = 14  # ст. 125 ТК РФ (одна часть ≥ 14 дней)
+ACCRUAL_CAP = 56       # разумный потолок накопления
+
+router = APIRouter(tags=["vacations"])
+
+
+def _days(start: date, end: date) -> int:
+    return (end - start).days + 1
+
+
+def _now_msk() -> datetime:
+    return (datetime.now(timezone.utc) + timedelta(hours=3)).replace(tzinfo=None)
+
+
+def _accrued(hire_date: Optional[date], today: date) -> int:
+    if not hire_date:
+        return 0
+    months = (today.year - hire_date.year) * 12 + (today.month - hire_date.month)
+    if today.day < hire_date.day:
+        months -= 1
+    months = max(months, 0)
+    return min(int(months * ANNUAL_DAYS / 12), ACCRUAL_CAP)
+
+
+def _used(employee_id: int, session: Session) -> int:
+    reqs = session.exec(select(VacationRequest).where(
+        VacationRequest.employee_id == employee_id,
+        VacationRequest.status == VacationStatus.approved,
+    )).all()
+    return sum(_days(r.start_date, r.end_date) for r in reqs)
+
+
+def _balance(employee_id: int, session: Session) -> VacationBalance:
+    emp = session.get(Employee, employee_id)
+    accrued = _accrued(emp.hire_date if emp else None, date.today())
+    used = _used(employee_id, session)
+    return VacationBalance(accrued=accrued, used=used, available=max(accrued - used, 0))
+
+
+def _to_read(req: VacationRequest, session: Session) -> VacationRead:
+    emp = session.get(Employee, req.employee_id)
+    return VacationRead(
+        id=req.id, employee_id=req.employee_id,
+        employee_name=emp.full_name if emp else None,
+        start_date=req.start_date, end_date=req.end_date,
+        days=_days(req.start_date, req.end_date), status=req.status,
+    )
+
+
+# Статус сотрудника «сейчас»: отпуск / встреча / ничего. Используется в карточке.
+def current_status(employee_id: int, session: Session) -> Optional[str]:
+    today = date.today()
+    vac = session.exec(select(VacationRequest).where(
+        VacationRequest.employee_id == employee_id,
+        VacationRequest.status == VacationStatus.approved,
+        VacationRequest.start_date <= today,
+        VacationRequest.end_date >= today,
+    )).first()
+    if vac:
+        return f"В отпуске до {vac.end_date.strftime('%d.%m.%Y')}"
+
+    now = _now_msk()
+    mtg = session.exec(select(Meeting).where(
+        Meeting.employee_id == employee_id,
+        Meeting.starts_at <= now,
+        Meeting.ends_at >= now,
+    )).first()
+    if mtg:
+        return f"На встрече до {mtg.ends_at.strftime('%H:%M %d.%m')}"
+    return None
+
+
+# ── Эндпоинты ─────────────────────────────────────────────────────────────────
+@router.get("/vacations/balance", response_model=VacationBalance)
+def get_balance(session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+    if not user.employee_id:
+        return VacationBalance(accrued=0, used=0, available=0)
+    return _balance(user.employee_id, session)
+
+
+@router.post("/vacations", response_model=VacationRead, status_code=201)
+def create_vacation(
+    data: VacationCreate,
+    session: Session = Depends(get_session),
+    user: User = Depends(get_current_user),
+):
+    if not user.employee_id:
+        raise HTTPException(status_code=400, detail="No employee profile")
+    if data.end_date < data.start_date:
+        raise HTTPException(status_code=400, detail="Дата конца раньше начала")
+    days = _days(data.start_date, data.end_date)
+    if days < MIN_REQUEST_DAYS:
+        raise HTTPException(status_code=400, detail=f"Отпуск не менее {MIN_REQUEST_DAYS} дней")
+    available = _balance(user.employee_id, session).available
+    if days > available:
+        raise HTTPException(status_code=400, detail=f"Недостаточно дней (доступно {available})")
+
+    req = VacationRequest(
+        employee_id=user.employee_id,
+        start_date=data.start_date, end_date=data.end_date,
+        status=VacationStatus.pending_manager,
+    )
+    session.add(req)
+    session.commit()
+    session.refresh(req)
+    return _to_read(req, session)
+
+
+@router.get("/vacations/my", response_model=list[VacationRead])
+def my_vacations(session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+    if not user.employee_id:
+        return []
+    reqs = session.exec(select(VacationRequest)
+                        .where(VacationRequest.employee_id == user.employee_id)
+                        .order_by(VacationRequest.start_date)).all()
+    return [_to_read(r, session) for r in reqs]
+
+
+# Отпуска команды (своей) — для наглядности пересечений в календаре.
+@router.get("/vacations/team", response_model=list[VacationRead])
+def team_vacations(session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+    me = session.get(Employee, user.employee_id) if user.employee_id else None
+    if not me or me.team_id is None:
+        return []
+    mates = session.exec(select(Employee.id).where(Employee.team_id == me.team_id)).all()
+    reqs = session.exec(select(VacationRequest).where(
+        VacationRequest.employee_id.in_(list(mates)),
+        VacationRequest.status.in_([
+            VacationStatus.approved, VacationStatus.pending_manager, VacationStatus.pending_hr,
+        ]),
+    )).all()
+    return [_to_read(r, session) for r in reqs]
+
+
+# Заявки, ожидающие МОЕГО согласования.
+@router.get("/vacations/pending", response_model=list[VacationRead])
+def pending_vacations(session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+    if user.role == Role.hr:
+        reqs = session.exec(select(VacationRequest)
+                            .where(VacationRequest.status == VacationStatus.pending_hr)).all()
+        return [_to_read(r, session) for r in reqs]
+    if user.role == Role.manager and user.employee_id:
+        me = session.get(Employee, user.employee_id)
+        dept = me.department if me else None
+        if not dept:
+            return []
+        dept_ids = session.exec(select(Employee.id).where(Employee.department == dept)).all()
+        reqs = session.exec(select(VacationRequest).where(
+            VacationRequest.employee_id.in_(list(dept_ids)),
+            VacationRequest.status == VacationStatus.pending_manager,
+        )).all()
+        return [_to_read(r, session) for r in reqs]
+    return []
+
+
+def _can_act(req: VacationRequest, user: User, session: Session) -> str:
+    """Возвращает стадию, на которой пользователь вправе действовать, или бросает 403."""
+    if user.role == Role.hr and req.status == VacationStatus.pending_hr:
+        return "hr"
+    if user.role == Role.manager and req.status == VacationStatus.pending_manager:
+        emp = session.get(Employee, req.employee_id)
+        me = session.get(Employee, user.employee_id) if user.employee_id else None
+        if emp and me and emp.department == me.department:
+            return "manager"
+    raise HTTPException(status_code=403, detail="Not enough permissions")
+
+
+@router.post("/vacations/{req_id}/approve", response_model=VacationRead)
+def approve_vacation(req_id: int, session: Session = Depends(get_session),
+                     user: User = Depends(get_current_user)):
+    req = session.get(VacationRequest, req_id)
+    if req is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    stage = _can_act(req, user, session)
+    # Руководитель одобряет первым (→ ждёт HR), затем HR (→ одобрено).
+    req.status = VacationStatus.approved if stage == "hr" else VacationStatus.pending_hr
+    session.add(req)
+    session.commit()
+    session.refresh(req)
+    return _to_read(req, session)
+
+
+@router.post("/vacations/{req_id}/reject", response_model=VacationRead)
+def reject_vacation(req_id: int, session: Session = Depends(get_session),
+                    user: User = Depends(get_current_user)):
+    req = session.get(VacationRequest, req_id)
+    if req is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    _can_act(req, user, session)
+    req.status = VacationStatus.rejected
+    session.add(req)
+    session.commit()
+    session.refresh(req)
+    return _to_read(req, session)
+
+
+# Мои встречи на этой неделе.
+@router.get("/meetings/my", response_model=list[MeetingRead])
+def my_meetings(session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+    if not user.employee_id:
+        return []
+    return session.exec(select(Meeting)
+                        .where(Meeting.employee_id == user.employee_id)
+                        .order_by(Meeting.starts_at)).all()

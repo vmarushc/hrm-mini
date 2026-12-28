@@ -10,11 +10,20 @@
 import random
 from datetime import date, timedelta
 
+from datetime import datetime
 from sqlalchemy import delete
 from sqlmodel import SQLModel, Session, select
 
 from .database import engine
-from .models import Employee, EmploymentStatus, Team, User, Role, Vacancy, Candidate
+from .models import (
+    Employee, EmploymentStatus, Team, User, Role, Vacancy, Candidate,
+    Meeting, VacationRequest, VacationStatus,
+)
+
+MEETING_TITLES = [
+    "Дейли", "1:1 с руководителем", "Планирование спринта", "Ревью кода",
+    "Созвон с заказчиком", "Ретро команды", "Синк по проекту", "Интервью кандидата",
+]
 from .security import hash_password
 
 
@@ -87,7 +96,7 @@ def _run():
     SQLModel.metadata.create_all(engine)
     # Чистим данные (в порядке, безопасном для внешних ключей).
     with Session(engine) as cleanup:
-        for model in (Candidate, Vacancy, User, Employee, Team):
+        for model in (Candidate, Vacancy, Meeting, VacationRequest, User, Employee, Team):
             cleanup.execute(delete(model))
         cleanup.commit()
 
@@ -251,6 +260,36 @@ def _run():
         ]:
             session.add(Vacancy(title=title, department=dept, team_id=team_id_of(team_name)))
         session.commit()
+
+        # 6) Встречи на эту неделю (пн–пт, 9:00–20:00 МСК, по часу).
+        today = date.today()
+        monday = today - timedelta(days=today.weekday())
+        for emp in all_emps:
+            for _ in range(rng.randint(2, 3)):
+                day = monday + timedelta(days=rng.randint(0, 4))
+                hour = rng.randint(9, 18)
+                start = datetime(day.year, day.month, day.day, hour, 0)
+                session.add(Meeting(
+                    employee_id=emp.id,
+                    title=rng.choice(MEETING_TITLES),
+                    starts_at=start,
+                    ends_at=start + timedelta(hours=1),
+                ))
+        session.commit()
+
+        # 7) Несколько отпусков: один идёт сейчас + будущий + две заявки на согласовании.
+        non_ceo = [e for e in all_emps if e.id != ceo.id]
+        if len(non_ceo) >= 4:
+            specs = [
+                (non_ceo[0], today - timedelta(days=3), today + timedelta(days=10), VacationStatus.approved),
+                (non_ceo[1], today + timedelta(days=20), today + timedelta(days=33), VacationStatus.approved),
+                (non_ceo[2], today + timedelta(days=5), today + timedelta(days=18), VacationStatus.pending_manager),
+                (non_ceo[3], today + timedelta(days=2), today + timedelta(days=15), VacationStatus.pending_hr),
+            ]
+            for emp, start, end, status in specs:
+                session.add(VacationRequest(employee_id=emp.id, start_date=start,
+                                            end_date=end, status=status))
+            session.commit()
 
         # Итоговая сводка.
         total = len(all_emps)
