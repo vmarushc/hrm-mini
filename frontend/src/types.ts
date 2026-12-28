@@ -94,6 +94,20 @@ export interface TeamCalendar {
   vacations: VacationRequest[]
 }
 
+export interface UrgentEmp {
+  id: number
+  full_name: string
+  available: number
+}
+
+export interface VacStats {
+  unused_days: number
+  on_vacation_now: number
+  pending: number
+  no_14_this_year: number
+  urgent: UrgentEmp[]
+}
+
 export interface Options {
   departments: string[]
   positions: string[]

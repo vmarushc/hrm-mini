@@ -13,7 +13,7 @@ from .models import (
     VacationRequest, VacationCreate, VacationRead, VacationStatus, VacationBalance,
     Meeting, MeetingRead,
 )
-from .auth import get_current_user
+from .auth import get_current_user, require_role
 
 ANNUAL_DAYS = 28       # ст. 115 ТК РФ
 MIN_REQUEST_DAYS = 14  # ст. 125 ТК РФ (одна часть ≥ 14 дней)
@@ -260,6 +260,55 @@ def team_calendar(session: Session = Depends(get_session), user: User = Depends(
         ) for e in emps],
         vacations=[_to_read(r, session) for r in reqs],
     )
+
+
+class UrgentEmp(BaseModel):
+    id: int
+    full_name: str
+    available: int
+
+
+class VacStats(BaseModel):
+    unused_days: int          # всего не отгуляно дней (сумма доступных)
+    on_vacation_now: int      # в отпуске прямо сейчас
+    pending: int              # заявок на согласовании
+    no_14_this_year: int      # не взяли 14 дней подряд в этом году
+    urgent: list[UrgentEmp]   # кому срочно (много накоплено + нет 14 дней в этом году)
+
+
+# HR-метрики по отпускам компании.
+@router.get("/vacations/stats", response_model=VacStats)
+def vacation_stats(session: Session = Depends(get_session),
+                   user: User = Depends(require_role(Role.hr))):
+    today = date.today()
+    emps = session.exec(select(Employee).where(Employee.status == EmploymentStatus.active)).all()
+    all_reqs = session.exec(select(VacationRequest)).all()
+    by_emp: dict[int, list[VacationRequest]] = {}
+    for r in all_reqs:
+        by_emp.setdefault(r.employee_id, []).append(r)
+
+    unused = on_now = no14 = 0
+    urgent: list[UrgentEmp] = []
+    for e in emps:
+        reqs = by_emp.get(e.id, [])
+        accrued = _accrued(e.hire_date, today)
+        used = sum(_days(r.start_date, r.end_date) for r in reqs if r.status == VacationStatus.approved)
+        available = max(accrued - used, 0)
+        unused += available
+        if any(r.status == VacationStatus.approved and r.start_date <= today <= r.end_date for r in reqs):
+            on_now += 1
+        has14 = any(r.status == VacationStatus.approved and r.start_date.year == today.year
+                    and _days(r.start_date, r.end_date) >= MIN_REQUEST_DAYS for r in reqs)
+        if not has14:
+            no14 += 1
+            if available >= 28:   # много накоплено и не брал 14 дней — риск
+                urgent.append(UrgentEmp(id=e.id, full_name=e.full_name, available=available))
+
+    pending = len([r for r in all_reqs if r.status in
+                   (VacationStatus.pending_manager, VacationStatus.pending_hr)])
+    urgent.sort(key=lambda u: -u.available)
+    return VacStats(unused_days=unused, on_vacation_now=on_now, pending=pending,
+                    no_14_this_year=no14, urgent=urgent[:20])
 
 
 # Мои встречи на этой неделе.

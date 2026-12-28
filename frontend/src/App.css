@@ -18,15 +18,19 @@
   color: var(--text);
 }
 
-/* ---- Topbar ---- */
+/* ---- Topbar (фиксированная шапка) ---- */
 .topbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  padding-bottom: 16px;
+  padding: 14px 0 12px;
   border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--bg);
 }
 .brand { font-size: 20px; font-weight: 700; }
 .userbox { display: flex; align-items: center; gap: 12px; }
@@ -51,8 +55,12 @@ button { font-family: inherit; }
 }
 .btn-danger:hover { background: var(--danger); color: #fff; }
 
-/* ---- Tabs ---- */
-.tabs { display: flex; gap: 4px; margin: 20px 0 8px; border-bottom: 1px solid var(--border); }
+/* ---- Tabs (липнут под шапкой) ---- */
+.tabs {
+  display: flex; gap: 4px; margin: 0 0 8px; padding-top: 12px;
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 61px; z-index: 49; background: var(--bg);
+}
 .tab {
   padding: 9px 18px; border: none; background: none; cursor: pointer;
   font-size: 14px; color: var(--muted); border-bottom: 2px solid transparent;
@@ -224,10 +232,30 @@ details summary { user-select: none; }
 .dot.v-off { background: #e5e7eb; }
 .remind { color: #b45309; }
 
+.cal-controls { align-items: center; }
 .vac-search {
   flex: 1 1 200px; max-width: 320px; padding: 8px 12px;
   border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;
 }
+
+/* ---- HR-статистика ---- */
+.stat-cards { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 14px; }
+.stat { flex: 1 1 140px; padding: 14px 16px; }
+.stat-num { font-size: 24px; font-weight: 700; line-height: 1.1; }
+.stat-lbl { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.stat.warn { border-color: #f59e0b; }
+.stat.warn .stat-num { color: #b45309; }
+.stat.danger { border-color: #ef4444; background: #fef2f2; }
+.stat.danger .stat-num { color: #b91c1c; }
+.urgent-line { margin: -6px 0 14px; color: #b91c1c !important; }
+
+/* ---- Месяцы и подсветка в таймлайне ---- */
+.tl-month {
+  text-align: center; font-weight: 600; background: #f9fafb;
+  padding: 4px; border-bottom: 1px solid var(--border);
+}
+.tl-months .tl-name, .tl-months .tl-days { background: #f9fafb; }
+.tl-urgent .tl-name { color: #b91c1c; }
 .bell { margin-left: 4px; font-size: 12px; }
 .vac-block .row-actions button:not(.btn-ghost):not(.btn-danger) {
   padding: 6px 12px; border: none; border-radius: 8px;
