@@ -56,7 +56,7 @@ export interface Candidate {
   created_at: string
 }
 
-export type VacationStatus = 'pending_manager' | 'pending_hr' | 'approved' | 'rejected'
+export type VacationStatus = 'pending_manager' | 'pending_hr' | 'pending_signature' | 'approved' | 'rejected'
 
 export interface VacationRequest {
   id: number

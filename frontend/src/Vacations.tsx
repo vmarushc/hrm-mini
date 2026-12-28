@@ -5,8 +5,13 @@ import type { VacationRequest, VacationBalance, TeamCalendar, CalendarMember, Va
 
 const STATUS_LABEL: Record<string, string> = {
   pending_manager: 'Ждёт руководителя', pending_hr: 'Ждёт HR',
-  approved: 'Одобрен', rejected: 'Отклонён',
+  pending_signature: 'Ждёт подписи', approved: 'Одобрен', rejected: 'Отклонён',
 }
+const KANBAN: { status: string; title: string }[] = [
+  { status: 'pending_manager', title: 'Заявка · ждёт руководителя' },
+  { status: 'pending_hr', title: 'На согласовании HR' },
+  { status: 'pending_signature', title: 'Ждёт подписи сотрудника' },
+]
 const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
   'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
@@ -129,7 +134,7 @@ function Vacations() {
     } catch (e) { setError((e as Error).message) }
   }
 
-  async function act(id: number, action: 'approve' | 'reject') {
+  async function act(id: number, action: 'approve' | 'reject' | 'sign') {
     try { await apiFetch(`/vacations/${id}/${action}`, { method: 'POST' }); await load(); refreshPending() }
     catch (e) { setError((e as Error).message) }
   }
@@ -172,6 +177,11 @@ function Vacations() {
         <div className="toolbar">
           <button className={mode === 'calendar' ? 'seg active' : 'seg'} onClick={() => setMode('calendar')}>Календарь</button>
           <button className={mode === 'mine' ? 'seg active' : 'seg'} onClick={() => setMode('mine')}>Мои отпуска</button>
+          {me?.role === 'manager' && (
+            <button className={mode === 'pending' ? 'seg active' : 'seg'} onClick={() => setMode('pending')}>
+              На согласовании{pending.length > 0 ? ` (${pending.length})` : ''}
+            </button>
+          )}
         </div>
         <input className="vac-search" placeholder="Поиск по сотрудникам…"
                value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -194,29 +204,59 @@ function Vacations() {
           {myVacs.length === 0 ? <p className="muted">Заявок нет.</p> : (
             <ul className="plain-list">
               {myVacs.map((v) => (
-                <li key={v.id}>{fmt(v.start_date)}–{fmt(v.end_date)} · {v.days} дн. ·{' '}
-                  <span className={`vstatus ${v.status}`}>{STATUS_LABEL[v.status]}</span></li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : mode === 'pending' ? (
-        <div className="card vac-block">
-          {pendingFiltered.length === 0 ? <p className="muted">Заявок на согласовании нет.</p> : (
-            <ul className="plain-list">
-              {pendingFiltered.map((v) => (
                 <li key={v.id} className="approve-row">
-                  <span><b>{v.employee_name}</b> · {fmt(v.start_date)}–{fmt(v.end_date)} · {v.days} дн. ·{' '}
+                  <span>{fmt(v.start_date)}–{fmt(v.end_date)} · {v.days} дн. ·{' '}
                     <span className={`vstatus ${v.status}`}>{STATUS_LABEL[v.status]}</span></span>
-                  <span className="row-actions">
-                    <button onClick={() => act(v.id, 'approve')}>Согласовать</button>
-                    <button className="btn-danger" onClick={() => act(v.id, 'reject')}>Отклонить</button>
-                  </span>
+                  {v.status === 'pending_signature' && (
+                    <button onClick={() => act(v.id, 'sign')}>Подписать</button>
+                  )}
                 </li>
               ))}
             </ul>
           )}
         </div>
+      ) : mode === 'pending' ? (
+        isHR ? (
+          <div className="kanban">
+            {KANBAN.map((col) => {
+              const items = pendingFiltered.filter((v) => v.status === col.status)
+              return (
+                <div className="kanban-col" key={col.status}>
+                  <div className="kanban-head">{col.title} · {items.length}</div>
+                  {items.map((v) => (
+                    <div className="kanban-card card" key={v.id}>
+                      <b>{v.employee_name}</b>
+                      <div className="muted">{fmt(v.start_date)}–{fmt(v.end_date)} · {v.days} дн.</div>
+                      {col.status === 'pending_hr' && (
+                        <div className="row-actions">
+                          <button onClick={() => act(v.id, 'approve')}>Согласовать</button>
+                          <button className="btn-danger" onClick={() => act(v.id, 'reject')}>Отклонить</button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  {items.length === 0 && <p className="muted kanban-empty">—</p>}
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="card vac-block">
+            {pendingFiltered.length === 0 ? <p className="muted">Заявок на согласовании нет.</p> : (
+              <ul className="plain-list">
+                {pendingFiltered.map((v) => (
+                  <li key={v.id} className="approve-row">
+                    <span><b>{v.employee_name}</b> · {fmt(v.start_date)}–{fmt(v.end_date)} · {v.days} дн.</span>
+                    <span className="row-actions">
+                      <button onClick={() => act(v.id, 'approve')}>Согласовать</button>
+                      <button className="btn-danger" onClick={() => act(v.id, 'reject')}>Отклонить</button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )
       ) : (
         <>
           <div className="cal-legend muted">
@@ -295,12 +335,20 @@ function Vacations() {
           <div className="modal card" onClick={(e) => e.stopPropagation()}>
             <h3 className="card-title">{selfSel ? 'Заявка на отпуск' : `Назначить отпуск: ${selMember.full_name}`}</h3>
             <p>С <b>{fmt(selRange[0])}</b> по <b>{fmt(selRange[1])}</b> · {selDays} дн.</p>
+            {selMember.available != null && (
+              <p className="muted">Доступно {selMember.available} дн.
+                {selDays > selMember.available && <span className="remind"> — превышен лимит</span>}
+              </p>
+            )}
             {needReminder && <p className="remind">По ТК РФ стоит взять хотя бы {REMIND_DAYS} дней подряд в этом году.</p>}
             {!selfSel && <p className="muted">HR назначает отпуск — он будет сразу одобрен.</p>}
             {error && <p className="error">{error}</p>}
             <div className="modal-actions">
               <button type="button" className="btn-ghost" onClick={clearSel}>Отмена</button>
-              <button type="button" onClick={submit}>{selfSel ? 'Отправить заявку' : 'Назначить'}</button>
+              <button type="button" onClick={submit}
+                      disabled={selMember.available != null && selDays > selMember.available}>
+                {selfSel ? 'Отправить заявку' : 'Назначить'}
+              </button>
             </div>
           </div>
         </div>

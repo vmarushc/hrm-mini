@@ -200,10 +200,11 @@ class CandidateStageUpdate(SQLModel):
 # ──────────────────────────────────────────────────────────────────────────
 
 class VacationStatus(str, enum.Enum):
-    pending_manager = "pending_manager"   # ждёт руководителя
-    pending_hr = "pending_hr"             # ждёт HR
-    approved = "approved"                 # одобрено
-    rejected = "rejected"                 # отклонено
+    pending_manager = "pending_manager"       # заявка — ждёт руководителя
+    pending_hr = "pending_hr"                 # ждёт HR
+    pending_signature = "pending_signature"   # ждёт подписи сотрудника
+    approved = "approved"                     # одобрено
+    rejected = "rejected"                     # отклонено
 
 
 class VacationRequest(SQLModel, table=True):

@@ -64,5 +64,7 @@ def test_approval_flow(client, make_user, auth_headers, session):
     assert client.post(f"/vacations/{rid}/approve", headers=auth_headers("sub@ex.com")).status_code == 403
     # руководитель -> pending_hr
     assert client.post(f"/vacations/{rid}/approve", headers=auth_headers("mgr@ex.com")).json()["status"] == "pending_hr"
-    # HR -> approved
-    assert client.post(f"/vacations/{rid}/approve", headers=auth_headers("hr@ex.com")).json()["status"] == "approved"
+    # HR -> pending_signature
+    assert client.post(f"/vacations/{rid}/approve", headers=auth_headers("hr@ex.com")).json()["status"] == "pending_signature"
+    # сотрудник подписывает -> approved
+    assert client.post(f"/vacations/{rid}/sign", headers=auth_headers("sub@ex.com")).json()["status"] == "approved"

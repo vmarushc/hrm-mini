@@ -162,9 +162,9 @@ def team_vacations(session: Session = Depends(get_session), user: User = Depends
 @router.get("/vacations/pending", response_model=list[VacationRead])
 def pending_vacations(session: Session = Depends(get_session), user: User = Depends(get_current_user)):
     if user.role == Role.hr:
-        # HR видит все незавершённые заявки (в т.ч. те, что ещё ждут руководителя).
+        # HR следит за всем флоу: заявка -> HR -> подпись сотрудника.
         reqs = session.exec(select(VacationRequest).where(VacationRequest.status.in_([
-            VacationStatus.pending_manager, VacationStatus.pending_hr,
+            VacationStatus.pending_manager, VacationStatus.pending_hr, VacationStatus.pending_signature,
         ]))).all()
         return [_to_read(r, session) for r in reqs]
     if user.role == Role.manager and user.employee_id:
@@ -183,8 +183,8 @@ def pending_vacations(session: Session = Depends(get_session), user: User = Depe
 
 def _can_act(req: VacationRequest, user: User, session: Session) -> str:
     """Возвращает стадию, на которой пользователь вправе действовать, или бросает 403."""
-    # HR вправе согласовать на любой незавершённой стадии (высшая инстанция).
-    if user.role == Role.hr and req.status in (VacationStatus.pending_manager, VacationStatus.pending_hr):
+    # Каждый действует только на своём шаге флоу.
+    if user.role == Role.hr and req.status == VacationStatus.pending_hr:
         return "hr"
     if user.role == Role.manager and req.status == VacationStatus.pending_manager:
         emp = session.get(Employee, req.employee_id)
@@ -201,8 +201,8 @@ def approve_vacation(req_id: int, session: Session = Depends(get_session),
     if req is None:
         raise HTTPException(status_code=404, detail="Request not found")
     stage = _can_act(req, user, session)
-    # Руководитель одобряет первым (→ ждёт HR), затем HR (→ одобрено).
-    req.status = VacationStatus.approved if stage == "hr" else VacationStatus.pending_hr
+    # Флоу: руководитель (→ HR) → HR (→ подпись сотрудника) → сотрудник подписывает.
+    req.status = VacationStatus.pending_signature if stage == "hr" else VacationStatus.pending_hr
     session.add(req)
     session.commit()
     session.refresh(req)
@@ -217,6 +217,24 @@ def reject_vacation(req_id: int, session: Session = Depends(get_session),
         raise HTTPException(status_code=404, detail="Request not found")
     _can_act(req, user, session)
     req.status = VacationStatus.rejected
+    session.add(req)
+    session.commit()
+    session.refresh(req)
+    return _to_read(req, session)
+
+
+# Подпись сотрудника — финальный шаг (pending_signature -> approved).
+@router.post("/vacations/{req_id}/sign", response_model=VacationRead)
+def sign_vacation(req_id: int, session: Session = Depends(get_session),
+                  user: User = Depends(get_current_user)):
+    req = session.get(VacationRequest, req_id)
+    if req is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if req.employee_id != user.employee_id:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    if req.status != VacationStatus.pending_signature:
+        raise HTTPException(status_code=400, detail="Заявка не ждёт подписи")
+    req.status = VacationStatus.approved
     session.add(req)
     session.commit()
     session.refresh(req)
