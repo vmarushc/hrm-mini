@@ -21,20 +21,26 @@ const deptPath = (d: string) => `/departments/${encodeURIComponent(d)}`
 export function ProfilePage() {
   const { me, employees, teams, options, reload } = useData()
   const nav = useNavigate()
+  const [meetings, setMeetings] = useState<Meeting[]>([])
+  useEffect(() => { apiGet<Meeting[]>('/meetings/my').then(setMeetings).catch(() => {}) }, [])
   const isHR = me?.role === 'hr'
   const isManager = me?.role === 'manager'
   const own = employees.find((e) => e.id === me?.employee_id)
   if (!own) return <p className="muted">Личная карточка недоступна (нет привязки к сотруднику).</p>
   const teamMembers = isManager ? employees.filter((e) => e.team_id === own.team_id && e.id !== own.id) : []
+  const todayISO = new Date().toISOString().slice(0, 10)
+  const todays = meetings.filter((m) => m.starts_at.slice(0, 10) === todayISO)
   return (
     <>
       <h2 className="section-title">Моя карточка</h2>
-      <EmployeeCard employee={own} canEdit={isHR} teamName={own.team_id != null ? teams[own.team_id] : undefined}
-        options={options} onSaved={reload}
-        onDeptClick={(isHR || isManager) ? (d) => nav(deptPath(d)) : null}
-        onTeamClick={isHR ? (tid) => nav(`/org?team=${tid}`) : null}
-        onManagerClick={isHR ? (id) => nav(`/employees/${id}`) : null} />
-      <MyMeetings />
+      <div className="profile-layout">
+        <EmployeeCard employee={own} canEdit={isHR} teamName={own.team_id != null ? teams[own.team_id] : undefined}
+          options={options} onSaved={reload}
+          onDeptClick={(isHR || isManager) ? (d) => nav(deptPath(d)) : null}
+          onTeamClick={isHR ? (tid) => nav(`/org?team=${tid}`) : null}
+          onManagerClick={isHR ? (id) => nav(`/employees/${id}`) : null} />
+        <DaySchedule meetings={todays} />
+      </div>
       {teamMembers.length > 0 && (
         <>
           <h2 className="section-title">Моя команда · {teamMembers.length}</h2>
@@ -45,22 +51,32 @@ export function ProfilePage() {
   )
 }
 
-function MyMeetings() {
-  const [meetings, setMeetings] = useState<Meeting[]>([])
-  useEffect(() => { apiGet<Meeting[]>('/meetings/my').then(setMeetings).catch(() => {}) }, [])
-  const today = new Date().toISOString().slice(0, 10)
-  const todays = meetings.filter((m) => m.starts_at.slice(0, 10) === today)
+// Расписание на сегодня: часы 9:00–20:00 со встречами.
+function DaySchedule({ meetings }: { meetings: Meeting[] }) {
+  const hours = Array.from({ length: 12 }, (_, i) => 9 + i)  // 9..20
+  const byHour: Record<number, Meeting[]> = {}
+  for (const m of meetings) {
+    const h = Number(m.starts_at.slice(11, 13))
+    ;(byHour[h] ||= []).push(m)
+  }
   return (
-    <>
-      <h2 className="section-title">Мои встречи сегодня</h2>
-      {todays.length === 0 ? <p className="muted">Встреч сегодня нет.</p> : (
-        <ul className="name-list">
-          {todays.map((m) => (
-            <li key={m.id}>{m.starts_at.slice(11, 16)}–{m.ends_at.slice(11, 16)} · {m.title}</li>
-          ))}
-        </ul>
-      )}
-    </>
+    <div className="day-sched card">
+      <h3 className="card-title">Сегодня · расписание</h3>
+      <div className="sched-grid">
+        {hours.map((h) => (
+          <div className="sched-row" key={h}>
+            <div className="sched-hour">{String(h).padStart(2, '0')}:00</div>
+            <div className="sched-slot">
+              {(byHour[h] || []).map((m) => (
+                <div className="sched-ev" key={m.id}>
+                  {m.starts_at.slice(11, 16)}–{m.ends_at.slice(11, 16)} · {m.title}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }
 

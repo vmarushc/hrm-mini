@@ -39,10 +39,12 @@ function Vacations() {
   const [mode, setMode] = useState<Mode>('calendar')
   const [search, setSearch] = useState('')
   const [groupBy, setGroupBy] = useState<'team' | 'dept'>('team')
+  const [memberFilter, setMemberFilter] = useState<{ ids: Set<number>; label: string } | null>(null)
   const [dayCount, setDayCount] = useState(() => {
     const t = new Date(); const dec31 = new Date(t.getFullYear(), 11, 31)
     return Math.max(60, daysInclusive(toISO(t), toISO(dec31)))
   })
+  const [selMember, setSelMember] = useState<CalendarMember | null>(null)
   const [selStart, setSelStart] = useState<string | null>(null)
   const [selEnd, setSelEnd] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -64,7 +66,6 @@ function Vacations() {
   const todayISO = toISO(today)
   const days = Array.from({ length: dayCount }, (_, i) => addDays(today, i))
 
-  // Группировка колонок по месяцам (для верхней строки шапки).
   const monthSpans: { label: string; span: number }[] = []
   for (const d of days) {
     const label = `${MONTHS[d.getMonth()]} ${d.getFullYear()}`
@@ -77,7 +78,9 @@ function Vacations() {
     cal.vacations.find((v) => v.employee_id === empId && v.start_date <= dsISO && v.end_date >= dsISO)
 
   const q = search.trim().toLowerCase()
-  const visibleMembers = q ? cal.members.filter((m) => m.full_name.toLowerCase().includes(q)) : cal.members
+  let visibleMembers = cal.members
+  if (q) visibleMembers = visibleMembers.filter((m) => m.full_name.toLowerCase().includes(q))
+  if (memberFilter) visibleMembers = visibleMembers.filter((m) => memberFilter.ids.has(m.id))
   const urgentIds = new Set((stats?.urgent ?? []).map((u) => u.id))
 
   const groups: { key: string; members: CalendarMember[] }[] = []
@@ -95,11 +98,14 @@ function Vacations() {
 
   const selRange = selStart && selEnd
     ? (selStart <= selEnd ? [selStart, selEnd] : [selEnd, selStart]) : null
-  const inSel = (ds: string) => (selRange && ds >= selRange[0] && ds <= selRange[1]) || (!selEnd && ds === selStart)
-  const clearSel = () => { setSelStart(null); setSelEnd(null); setError(null) }
+  const inSel = (member: CalendarMember, ds: string) =>
+    selMember?.id === member.id &&
+    ((selRange && ds >= selRange[0] && ds <= selRange[1]) || (!selEnd && ds === selStart))
+  const clearSel = () => { setSelMember(null); setSelStart(null); setSelEnd(null); setError(null) }
 
-  function clickMyCell(ds: string) {
-    if (!selStart || (selStart && selEnd)) { setSelStart(ds); setSelEnd(null) }
+  function clickCell(member: CalendarMember, ds: string) {
+    if (!selMember || selMember.id !== member.id) { setSelMember(member); setSelStart(ds); setSelEnd(null) }
+    else if (!selStart || selEnd) { setSelStart(ds); setSelEnd(null) }
     else setSelEnd(ds)
     setError(null)
   }
@@ -108,13 +114,17 @@ function Vacations() {
   const has14ThisYear = myVacs.some(
     (v) => v.status !== 'rejected' && v.days >= REMIND_DAYS && v.start_date.slice(0, 4) === curYear)
   const selDays = selRange ? daysInclusive(selRange[0], selRange[1]) : 0
-  const needReminder = selRange && selDays < REMIND_DAYS && !has14ThisYear
+  const selfSel = selMember?.id === me?.employee_id
+  const needReminder = selfSel && selRange && selDays < REMIND_DAYS && !has14ThisYear
 
   async function submit() {
-    if (!selRange) return
-    if (balance && selDays > balance.available) { setError(`Доступно только ${balance.available} дней`); return }
+    if (!selRange || !selMember) return
+    const avail = selMember.available
+    if (avail != null && selDays > avail) { setError(`Доступно только ${avail} дней`); return }
     try {
-      await apiSend('/vacations', 'POST', { start_date: selRange[0], end_date: selRange[1] })
+      await apiSend('/vacations', 'POST', {
+        start_date: selRange[0], end_date: selRange[1], employee_id: selMember.id,
+      })
       clearSel(); load()
     } catch (e) { setError((e as Error).message) }
   }
@@ -123,6 +133,14 @@ function Vacations() {
     try { await apiFetch(`/vacations/${id}/${action}`, { method: 'POST' }); await load(); refreshPending() }
     catch (e) { setError((e as Error).message) }
   }
+
+  // Переход из статистики к отфильтрованному списку.
+  function filterTo(ids: number[], label: string) {
+    setMode('calendar'); setMemberFilter({ ids: new Set(ids), label })
+  }
+  const onVacNowIds = cal.vacations
+    .filter((v) => v.status === 'approved' && v.start_date <= todayISO && v.end_date >= todayISO)
+    .map((v) => v.employee_id)
 
   const colCount = 2 + days.length
   const pendingFiltered = q ? pending.filter((v) => (v.employee_name || '').toLowerCase().includes(q)) : pending
@@ -137,35 +155,23 @@ function Vacations() {
       )}
 
       {isHR && stats && (
-        <>
-          <div className="stat-cards">
-            <Stat num={stats.unused_days} label="не отгуляно дней" />
-            <Stat num={stats.on_vacation_now} label="в отпуске сейчас" />
-            <Stat num={stats.pending} label="на согласовании" />
-            <Stat num={stats.no_14_this_year} label="без 14 дней в этом году" warn={stats.no_14_this_year > 0} />
-            <Stat num={stats.urgent.length} label="срочно нужен отпуск" danger={stats.urgent.length > 0} />
-          </div>
-          {stats.urgent.length > 0 && (
-            <p className="muted urgent-line">
-              Срочно: {stats.urgent.slice(0, 6).map((u) => `${u.full_name} (${u.available} дн.)`).join(', ')}
-              {stats.urgent.length > 6 ? ' …' : ''}
-            </p>
-          )}
-        </>
+        <div className="stat-cards">
+          <Stat num={stats.unused_days} label="не отгуляно дней" onClick={() => { setMode('calendar'); setMemberFilter(null) }} />
+          <Stat num={stats.on_vacation_now} label="в отпуске сейчас" onClick={() => filterTo(onVacNowIds, 'в отпуске сейчас')} />
+          <Stat num={stats.pending} label="на согласовании" onClick={() => setMode('pending')} />
+          <Stat num={stats.no_14_this_year} label="без 14 дней в этом году" warn={stats.no_14_this_year > 0}
+                onClick={() => filterTo(stats.no14_ids, 'без 14 дней в этом году')} />
+          <Stat num={stats.urgent.length} label="срочно нужен отпуск" danger={stats.urgent.length > 0}
+                onClick={() => filterTo(stats.urgent.map((u) => u.id), 'срочно нужен отпуск')} />
+        </div>
       )}
 
       {error && mode !== 'calendar' && <p className="error">{error}</p>}
 
-      {/* Панель фильтров — всё на одном уровне */}
       <div className="cal-controls">
         <div className="toolbar">
           <button className={mode === 'calendar' ? 'seg active' : 'seg'} onClick={() => setMode('calendar')}>Календарь</button>
           <button className={mode === 'mine' ? 'seg active' : 'seg'} onClick={() => setMode('mine')}>Мои отпуска</button>
-          {isApprover && (
-            <button className={mode === 'pending' ? 'seg active' : 'seg'} onClick={() => setMode('pending')}>
-              На согласовании{pending.length > 0 ? ` (${pending.length})` : ''}
-            </button>
-          )}
         </div>
         <input className="vac-search" placeholder="Поиск по сотрудникам…"
                value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -176,6 +182,11 @@ function Vacations() {
           </div>
         )}
       </div>
+
+      {memberFilter && mode === 'calendar' && (
+        <p className="filter-chip">Фильтр: {memberFilter.label} · {visibleMembers.length}
+          <button className="link-btn" onClick={() => setMemberFilter(null)}> ✕ сбросить</button></p>
+      )}
 
       {mode === 'mine' ? (
         <div className="card vac-block">
@@ -210,6 +221,7 @@ function Vacations() {
         <>
           <div className="cal-legend muted">
             <span className="dot v-appr" /> одобрен <span className="dot v-pend" /> на согласовании <span className="dot v-off" /> выходной/праздник
+            {isHR && <span> · HR: клик по строке любого сотрудника — назначить отпуск</span>}
           </div>
           <div className="table-wrap">
             <table className="timeline">
@@ -220,7 +232,7 @@ function Vacations() {
                 </tr>
                 <tr>
                   <th className="tl-name">Сотрудник</th>
-                  <th className="tl-days">Дни</th>
+                  <th className="tl-days" title="отгуляно / осталось">Отгул. / Ост.</th>
                   {days.map((d) => {
                     const ds = toISO(d)
                     const cls = ['tl-col']
@@ -238,13 +250,16 @@ function Vacations() {
                     )}
                     {g.members.map((m) => {
                       const mine = m.id === me?.employee_id
+                      const editable = mine || isHR
                       const cls = []
                       if (mine) cls.push('tl-me')
                       if (urgentIds.has(m.id)) cls.push('tl-urgent')
                       return (
                         <tr key={m.id} className={cls.join(' ')}>
                           <td className="tl-name" title={m.full_name}>{m.full_name}{mine && ' (вы)'}</td>
-                          <td className="tl-days">{m.available ?? '—'}</td>
+                          <td className="tl-days" title="отгуляно / осталось">
+                            {m.available == null ? '—' : `${m.used ?? 0} / ${m.available}`}
+                          </td>
                           {days.map((d) => {
                             const ds = toISO(d)
                             const v = vacInCell(m.id, ds)
@@ -252,11 +267,11 @@ function Vacations() {
                             if (isWeekend(d) || isHoliday(d)) cc.push('off')
                             if (ds === todayISO) cc.push('today')
                             if (v) cc.push(v.status === 'approved' ? 'v-appr' : 'v-pend')
-                            if (mine && inSel(ds)) cc.push('v-sel')
-                            if (mine) cc.push('clickable')
+                            if (inSel(m, ds)) cc.push('v-sel')
+                            if (editable) cc.push('clickable')
                             return <td key={ds} className={cc.join(' ')}
                                        title={v ? `${fmt(v.start_date)}–${fmt(v.end_date)} · ${STATUS_LABEL[v.status]}` : ''}
-                                       onClick={mine ? () => clickMyCell(ds) : undefined} />
+                                       onClick={editable ? () => clickCell(m, ds) : undefined} />
                           })}
                         </tr>
                       )
@@ -271,21 +286,21 @@ function Vacations() {
               </tbody>
             </table>
           </div>
-          {!selRange && <p className="muted">В своей строке кликните дату начала, затем дату конца отпуска.</p>}
+          {!selRange && <p className="muted">Кликните дату начала, затем дату конца в нужной строке.</p>}
         </>
       )}
 
-      {/* Попап заявки после выбора диапазона */}
-      {selRange && (
+      {selRange && selMember && (
         <div className="modal-overlay" onClick={clearSel}>
           <div className="modal card" onClick={(e) => e.stopPropagation()}>
-            <h3 className="card-title">Заявка на отпуск</h3>
+            <h3 className="card-title">{selfSel ? 'Заявка на отпуск' : `Назначить отпуск: ${selMember.full_name}`}</h3>
             <p>С <b>{fmt(selRange[0])}</b> по <b>{fmt(selRange[1])}</b> · {selDays} дн.</p>
             {needReminder && <p className="remind">По ТК РФ стоит взять хотя бы {REMIND_DAYS} дней подряд в этом году.</p>}
+            {!selfSel && <p className="muted">HR назначает отпуск — он будет сразу одобрен.</p>}
             {error && <p className="error">{error}</p>}
             <div className="modal-actions">
               <button type="button" className="btn-ghost" onClick={clearSel}>Отмена</button>
-              <button type="button" onClick={submit}>Отправить заявку</button>
+              <button type="button" onClick={submit}>{selfSel ? 'Отправить заявку' : 'Назначить'}</button>
             </div>
           </div>
         </div>
@@ -294,12 +309,13 @@ function Vacations() {
   )
 }
 
-function Stat({ num, label, warn, danger }: { num: number; label: string; warn?: boolean; danger?: boolean }) {
+function Stat({ num, label, warn, danger, onClick }:
+  { num: number; label: string; warn?: boolean; danger?: boolean; onClick: () => void }) {
   return (
-    <div className={`stat card ${danger ? 'danger' : warn ? 'warn' : ''}`}>
+    <button className={`stat card clickable ${danger ? 'danger' : warn ? 'warn' : ''}`} onClick={onClick}>
       <div className="stat-num">{num}</div>
       <div className="stat-lbl">{label}</div>
-    </div>
+    </button>
   )
 }
 

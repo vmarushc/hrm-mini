@@ -102,20 +102,29 @@ def create_vacation(
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
 ):
-    if not user.employee_id:
+    # HR может назначить отпуск другому сотруднику — сразу одобренным.
+    target_id = user.employee_id
+    status = VacationStatus.pending_manager
+    if data.employee_id and data.employee_id != user.employee_id:
+        if user.role != Role.hr:
+            raise HTTPException(status_code=403, detail="Not enough permissions")
+        target_id = data.employee_id
+        status = VacationStatus.approved
+
+    if not target_id:
         raise HTTPException(status_code=400, detail="No employee profile")
     if data.end_date < data.start_date:
         raise HTTPException(status_code=400, detail="Дата конца раньше начала")
     days = _days(data.start_date, data.end_date)
     # Длина не ограничена снизу (правило «≥14 дней» — рекомендация, напоминание на фронте).
-    available = _balance(user.employee_id, session).available
+    available = _balance(target_id, session).available
     if days > available:
         raise HTTPException(status_code=400, detail=f"Недостаточно дней (доступно {available})")
 
     req = VacationRequest(
-        employee_id=user.employee_id,
+        employee_id=target_id,
         start_date=data.start_date, end_date=data.end_date,
-        status=VacationStatus.pending_manager,
+        status=status,
     )
     session.add(req)
     session.commit()
@@ -153,8 +162,10 @@ def team_vacations(session: Session = Depends(get_session), user: User = Depends
 @router.get("/vacations/pending", response_model=list[VacationRead])
 def pending_vacations(session: Session = Depends(get_session), user: User = Depends(get_current_user)):
     if user.role == Role.hr:
-        reqs = session.exec(select(VacationRequest)
-                            .where(VacationRequest.status == VacationStatus.pending_hr)).all()
+        # HR видит все незавершённые заявки (в т.ч. те, что ещё ждут руководителя).
+        reqs = session.exec(select(VacationRequest).where(VacationRequest.status.in_([
+            VacationStatus.pending_manager, VacationStatus.pending_hr,
+        ]))).all()
         return [_to_read(r, session) for r in reqs]
     if user.role == Role.manager and user.employee_id:
         me = session.get(Employee, user.employee_id)
@@ -172,7 +183,8 @@ def pending_vacations(session: Session = Depends(get_session), user: User = Depe
 
 def _can_act(req: VacationRequest, user: User, session: Session) -> str:
     """Возвращает стадию, на которой пользователь вправе действовать, или бросает 403."""
-    if user.role == Role.hr and req.status == VacationStatus.pending_hr:
+    # HR вправе согласовать на любой незавершённой стадии (высшая инстанция).
+    if user.role == Role.hr and req.status in (VacationStatus.pending_manager, VacationStatus.pending_hr):
         return "hr"
     if user.role == Role.manager and req.status == VacationStatus.pending_manager:
         emp = session.get(Employee, req.employee_id)
@@ -216,7 +228,8 @@ class CalendarMember(BaseModel):
     full_name: str
     team: Optional[str] = None
     department: str
-    available: Optional[int] = None   # доступные дни; у не-HR/не-рук. видно только своё
+    available: Optional[int] = None   # осталось; у не-HR/не-рук. видно только своё
+    used: Optional[int] = None        # отгуляно
 
 
 class TeamCalendar(BaseModel):
@@ -250,14 +263,20 @@ def team_calendar(session: Session = Depends(get_session), user: User = Depends(
             ]),
         )).all()
     is_approver = user.role in (Role.hr, Role.manager)
-    return TeamCalendar(
-        members=[CalendarMember(
+
+    def member(e: Employee) -> CalendarMember:
+        show = is_approver or e.id == user.employee_id
+        bal = _balance(e.id, session) if show else None
+        return CalendarMember(
             id=e.id, full_name=e.full_name,
             team=team_names.get(e.team_id) if e.team_id else None,
             department=e.department,
-            available=_balance(e.id, session).available
-            if (is_approver or e.id == user.employee_id) else None,
-        ) for e in emps],
+            available=bal.available if bal else None,
+            used=bal.used if bal else None,
+        )
+
+    return TeamCalendar(
+        members=[member(e) for e in emps],
         vacations=[_to_read(r, session) for r in reqs],
     )
 
@@ -274,6 +293,7 @@ class VacStats(BaseModel):
     pending: int              # заявок на согласовании
     no_14_this_year: int      # не взяли 14 дней подряд в этом году
     urgent: list[UrgentEmp]   # кому срочно (много накоплено + нет 14 дней в этом году)
+    no14_ids: list[int]       # id тех, кто без 14 дней (для фильтра по клику)
 
 
 # HR-метрики по отпускам компании.
@@ -287,8 +307,9 @@ def vacation_stats(session: Session = Depends(get_session),
     for r in all_reqs:
         by_emp.setdefault(r.employee_id, []).append(r)
 
-    unused = on_now = no14 = 0
+    unused = on_now = 0
     urgent: list[UrgentEmp] = []
+    no14_ids: list[int] = []
     for e in emps:
         reqs = by_emp.get(e.id, [])
         accrued = _accrued(e.hire_date, today)
@@ -300,7 +321,7 @@ def vacation_stats(session: Session = Depends(get_session),
         has14 = any(r.status == VacationStatus.approved and r.start_date.year == today.year
                     and _days(r.start_date, r.end_date) >= MIN_REQUEST_DAYS for r in reqs)
         if not has14:
-            no14 += 1
+            no14_ids.append(e.id)
             if available >= 28:   # много накоплено и не брал 14 дней — риск
                 urgent.append(UrgentEmp(id=e.id, full_name=e.full_name, available=available))
 
@@ -308,7 +329,7 @@ def vacation_stats(session: Session = Depends(get_session),
                    (VacationStatus.pending_manager, VacationStatus.pending_hr)])
     urgent.sort(key=lambda u: -u.available)
     return VacStats(unused_days=unused, on_vacation_now=on_now, pending=pending,
-                    no_14_this_year=no14, urgent=urgent[:20])
+                    no_14_this_year=len(no14_ids), urgent=urgent[:20], no14_ids=no14_ids)
 
 
 # Мои встречи на этой неделе.

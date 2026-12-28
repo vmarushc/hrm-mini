@@ -87,6 +87,7 @@ export interface CalendarMember {
   team: string | null
   department: string
   available: number | null
+  used: number | null
 }
 
 export interface TeamCalendar {
@@ -106,6 +107,7 @@ export interface VacStats {
   pending: number
   no_14_this_year: number
   urgent: UrgentEmp[]
+  no14_ids: number[]
 }
 
 export interface Options {

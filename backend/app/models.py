@@ -218,6 +218,7 @@ class VacationRequest(SQLModel, table=True):
 class VacationCreate(SQLModel):
     start_date: date
     end_date: date
+    employee_id: Optional[int] = None   # HR может назначить отпуск другому сотруднику
 
 
 class VacationRead(SQLModel):
