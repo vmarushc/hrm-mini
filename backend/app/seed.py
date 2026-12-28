@@ -284,19 +284,31 @@ def _run():
                 ))
         session.commit()
 
-        # 7) Несколько отпусков: один идёт сейчас + будущий + две заявки на согласовании.
-        non_ceo = [e for e in all_emps if e.id != ceo.id]
-        if len(non_ceo) >= 4:
-            specs = [
-                (non_ceo[0], today - timedelta(days=3), today + timedelta(days=10), VacationStatus.approved),
-                (non_ceo[1], today + timedelta(days=20), today + timedelta(days=33), VacationStatus.approved),
-                (non_ceo[2], today + timedelta(days=5), today + timedelta(days=18), VacationStatus.pending_manager),
-                (non_ceo[3], today + timedelta(days=2), today + timedelta(days=15), VacationStatus.pending_hr),
-            ]
-            for emp, start, end, status in specs:
-                session.add(VacationRequest(employee_id=emp.id, start_date=start,
-                                            end_date=end, status=status))
-            session.commit()
+        # 7) Планируем отпуска для всех, кроме HR-лида (Артёма Волкова) — чтобы
+        #    под ним можно было демонстрировать подачу заявок на пустом календаре.
+        hr_lead_id = hr_team.lead_id
+        planned = [e for e in all_emps if e.id != hr_lead_id]
+        for i, emp in enumerate(planned):
+            length = rng.choice([14, 14, 14, 21, 28, 7, 10])
+            start = today + timedelta(days=rng.randint(-7, 330))
+            # Большинство одобрено; часть — на согласовании (очередь HR/руководителя).
+            if i % 23 == 5:
+                status = VacationStatus.pending_hr
+            elif i % 23 == 12:
+                status = VacationStatus.pending_manager
+            else:
+                status = VacationStatus.approved
+            session.add(VacationRequest(
+                employee_id=emp.id, start_date=start,
+                end_date=start + timedelta(days=length - 1), status=status,
+            ))
+        # Гарантируем, что кто-то в отпуске прямо сейчас (для статуса карточки).
+        if planned:
+            session.add(VacationRequest(
+                employee_id=planned[0].id, start_date=today - timedelta(days=3),
+                end_date=today + timedelta(days=10), status=VacationStatus.approved,
+            ))
+        session.commit()
 
         # Итоговая сводка.
         total = len(all_emps)

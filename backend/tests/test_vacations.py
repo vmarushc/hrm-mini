@@ -26,11 +26,13 @@ def test_balance(client, make_user, auth_headers, session):
     assert r.json()["available"] == 28
 
 
-def test_create_requires_min_14_days(client, make_user, auth_headers, session):
+def test_create_short_is_allowed(client, make_user, auth_headers, session):
+    # Короткий отпуск разрешён (правило «≥14 дней» — только напоминание на фронте).
     e = _emp(session, "Short", hire_months_ago=12)
     make_user("u@ex.com", Role.employee, employee_id=e.id)
-    r = client.post("/vacations", json=_dates(10, 10), headers=auth_headers("u@ex.com"))
-    assert r.status_code == 400
+    r = client.post("/vacations", json=_dates(10, 5), headers=auth_headers("u@ex.com"))
+    assert r.status_code == 201
+    assert r.json()["days"] == 5
 
 
 def test_create_rejects_over_available(client, make_user, auth_headers, session):

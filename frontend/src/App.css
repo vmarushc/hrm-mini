@@ -195,12 +195,27 @@ details summary { user-select: none; }
 .tl-col.today { background: #eff6ff; color: var(--primary); font-weight: 700; }
 .tl-sub { font-size: 10px; color: var(--muted); }
 .tl-me .tl-name { font-weight: 700; }
+.tl-col.off { background: #f3f4f6; }
 .tl-cell { height: 30px; min-width: 30px; }
-.tl-cell.v-appr { background: #60a5fa; }       /* одобрен */
+.tl-cell.off { background: #f3f4f6; }           /* выходной/праздник */
+.tl-cell.today { background: #e0edff; }
+.tl-cell.v-appr { background: #60a5fa; }        /* одобрен (перекрывает выходной) */
 .tl-cell.v-pend { background: #fcd9a8; }        /* на согласовании */
 .tl-cell.v-sel { outline: 2px solid var(--primary); outline-offset: -2px; background: #bfdbfe; }
 .tl-cell.clickable { cursor: pointer; }
 .tl-cell.clickable:hover { background: #e0e7ff; }
+
+/* Заголовок группы (команда/отдел) для HR */
+.tl-group td { background: #eef2f7; font-weight: 700; }
+.tl-more { text-align: center; padding: 10px; }
+
+/* Легенда-точки */
+.cal-legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.cal-legend .dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.dot.v-appr { background: #60a5fa; }
+.dot.v-pend { background: #fcd9a8; }
+.dot.v-off { background: #e5e7eb; }
+.remind { color: #b45309; }
 
 .sel-bar {
   display: flex; justify-content: space-between; align-items: center;

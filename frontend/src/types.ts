@@ -84,6 +84,8 @@ export interface Meeting {
 export interface CalendarMember {
   id: number
   full_name: string
+  team: string | null
+  department: string
 }
 
 export interface TeamCalendar {

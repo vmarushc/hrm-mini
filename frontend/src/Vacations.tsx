@@ -1,59 +1,43 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, Fragment } from 'react'
 import { apiGet, apiSend, apiFetch } from './api'
 import { useData } from './DataContext'
-import type { VacationRequest, VacationBalance, Meeting, TeamCalendar } from './types'
+import type { VacationRequest, VacationBalance, Meeting, TeamCalendar, CalendarMember } from './types'
 
 const STATUS_LABEL: Record<string, string> = {
   pending_manager: 'Ждёт руководителя', pending_hr: 'Ждёт HR',
   approved: 'Одобрен', rejected: 'Отклонён',
 }
-const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
 const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
-const MIN_DAYS = 14
-type View = 'week' | 'month' | 'year'
+const REMIND_DAYS = 14
+// Нерабочие праздничные дни РФ (фиксированные, MM-DD).
+const HOLIDAYS = new Set([
+  '01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07', '01-08',
+  '02-23', '03-08', '05-01', '05-09', '06-12', '11-04',
+])
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const toISO = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x }
-const addMonths = (d: Date, n: number) => { const x = new Date(d); x.setMonth(x.getMonth() + n); return x }
 const fmt = (s: string) => s.slice(8, 10) + '.' + s.slice(5, 7)
 const daysInclusive = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1
-
-interface Column { key: string; label: string; sub?: string; isDay: boolean; start: string; end: string; isToday: boolean }
-
-function buildColumns(view: View, cursor: Date): Column[] {
-  const today = toISO(new Date())
-  if (view === 'year') {
-    const base = new Date(cursor.getFullYear(), cursor.getMonth(), 1)
-    return Array.from({ length: 12 }, (_, i) => {
-      const m = addMonths(base, i)
-      const start = new Date(m.getFullYear(), m.getMonth(), 1)
-      const end = new Date(m.getFullYear(), m.getMonth() + 1, 0)
-      return {
-        key: toISO(start), label: MONTHS_SHORT[m.getMonth()], sub: String(m.getFullYear()).slice(2),
-        isDay: false, start: toISO(start), end: toISO(end), isToday: false,
-      }
-    })
-  }
-  const count = view === 'week' ? 7 : 30
-  return Array.from({ length: count }, (_, i) => {
-    const d = addDays(cursor, i)
-    const ds = toISO(d)
-    return { key: ds, label: String(d.getDate()), sub: WD[d.getDay()], isDay: true, start: ds, end: ds, isToday: ds === today }
-  })
-}
+const isHoliday = (d: Date) => HOLIDAYS.has(toISO(d).slice(5))
+const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6
 
 function Vacations() {
   const { me } = useData()
-  const isApprover = me?.role === 'manager' || me?.role === 'hr'
+  const isHR = me?.role === 'hr'
+  const isApprover = isHR || me?.role === 'manager'
 
   const [balance, setBalance] = useState<VacationBalance | null>(null)
   const [cal, setCal] = useState<TeamCalendar>({ members: [], vacations: [] })
   const [myVacs, setMyVacs] = useState<VacationRequest[]>([])
   const [pending, setPending] = useState<VacationRequest[]>([])
   const [meetings, setMeetings] = useState<Meeting[]>([])
-  const [view, setView] = useState<View>('month')
-  const [cursor, setCursor] = useState(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d })
+  const [dayCount, setDayCount] = useState(() => {
+    const t = new Date(); const dec31 = new Date(t.getFullYear(), 11, 31)
+    return Math.max(60, daysInclusive(toISO(t), toISO(dec31)))
+  })
+  const [groupBy, setGroupBy] = useState<'team' | 'dept'>('team')
   const [selStart, setSelStart] = useState<string | null>(null)
   const [selEnd, setSelEnd] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -71,32 +55,47 @@ function Vacations() {
 
   useEffect(() => { load() }, [load])
 
-  const columns = buildColumns(view, cursor)
-  const span = view === 'week' ? addDays(cursor, -7) : view === 'month' ? addDays(cursor, -30) : addMonths(cursor, -12)
-  const spanFwd = view === 'week' ? addDays(cursor, 7) : view === 'month' ? addDays(cursor, 30) : addMonths(cursor, 12)
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const todayISO = toISO(today)
+  const days = Array.from({ length: dayCount }, (_, i) => addDays(today, i))
 
-  // Отпуск участника, пересекающий колонку (день или месяц).
-  const vacInCell = (empId: number, c: Column) =>
-    cal.vacations.find((v) => v.employee_id === empId && v.start_date <= c.end && v.end_date >= c.start)
+  const vacInCell = (empId: number, dsISO: string) =>
+    cal.vacations.find((v) => v.employee_id === empId && v.start_date <= dsISO && v.end_date >= dsISO)
 
-  const canSelect = view !== 'year'
+  // Группировка строк (для HR — по командам/отделам; иначе одна группа).
+  const groups: { key: string; members: CalendarMember[] }[] = []
+  if (isHR) {
+    const map = new Map<string, CalendarMember[]>()
+    for (const m of cal.members) {
+      const key = groupBy === 'team' ? (m.team || '— без команды') : m.department
+      if (!map.has(key)) map.set(key, [])
+      map.get(key)!.push(m)
+    }
+    for (const [key, members] of map) groups.push({ key, members })
+  } else {
+    groups.push({ key: '', members: cal.members })
+  }
+
   const selRange = selStart && selEnd
     ? (selStart <= selEnd ? [selStart, selEnd] : [selEnd, selStart]) : null
-  const inSelection = (ds: string) =>
+  const inSel = (ds: string) =>
     (selRange && ds >= selRange[0] && ds <= selRange[1]) || (!selEnd && ds === selStart)
 
-  function clickMyCell(c: Column) {
-    if (!canSelect || !c.isDay) return
-    if (!selStart || (selStart && selEnd)) { setSelStart(c.start); setSelEnd(null) }
-    else { setSelEnd(c.start) }
+  function clickMyCell(ds: string) {
+    if (!selStart || (selStart && selEnd)) { setSelStart(ds); setSelEnd(null) }
+    else setSelEnd(ds)
     setError(null)
   }
 
+  const curYear = String(today.getFullYear())
+  const has14ThisYear = myVacs.some(
+    (v) => v.status !== 'rejected' && v.days >= REMIND_DAYS && v.start_date.slice(0, 4) === curYear)
+  const selDays = selRange ? daysInclusive(selRange[0], selRange[1]) : 0
+  const needReminder = selRange && selDays < REMIND_DAYS && !has14ThisYear
+
   async function submit() {
     if (!selRange) return
-    const days = daysInclusive(selRange[0], selRange[1])
-    if (days < MIN_DAYS) { setError(`Отпуск не менее ${MIN_DAYS} дней`); return }
-    if (balance && days > balance.available) { setError(`Доступно только ${balance.available} дней`); return }
+    if (balance && selDays > balance.available) { setError(`Доступно только ${balance.available} дней`); return }
     try {
       await apiSend('/vacations', 'POST', { start_date: selRange[0], end_date: selRange[1] })
       setSelStart(null); setSelEnd(null); load()
@@ -108,11 +107,11 @@ function Vacations() {
     catch (e) { setError((e as Error).message) }
   }
 
-  const todaysMeetings = meetings.filter((m) => m.starts_at.slice(0, 10) === toISO(new Date()))
-  const selDays = selRange ? daysInclusive(selRange[0], selRange[1]) : 0
+  const todaysMeetings = meetings.filter((m) => m.starts_at.slice(0, 10) === todayISO)
+  const colCount = 1 + days.length
 
   return (
-    <div className="vac">
+    <div className="vacations-page">
       <h2 className="section-title">Отпуска</h2>
       {balance && (
         <p className="muted vac-balance">
@@ -121,73 +120,87 @@ function Vacations() {
       )}
       {error && <p className="error">{error}</p>}
 
-      {/* Управление таймлайном */}
       <div className="cal-controls">
-        <div className="toolbar">
-          {(['week', 'month', 'year'] as View[]).map((v) => (
-            <button key={v} className={view === v ? 'seg active' : 'seg'} onClick={() => setView(v)}>
-              {v === 'week' ? 'Неделя' : v === 'month' ? 'Месяц' : 'Год'}
-            </button>
-          ))}
-        </div>
-        <div className="toolbar">
-          <button className="btn-ghost" onClick={() => setCursor(span)}>←</button>
-          <button className="btn-ghost" onClick={() => { const d = new Date(); d.setHours(0, 0, 0, 0); setCursor(d) }}>Сегодня</button>
-          <button className="btn-ghost" onClick={() => setCursor(spanFwd)}>→</button>
+        {isHR && (
+          <div className="toolbar">
+            <button className={groupBy === 'team' ? 'seg active' : 'seg'} onClick={() => setGroupBy('team')}>По командам</button>
+            <button className={groupBy === 'dept' ? 'seg active' : 'seg'} onClick={() => setGroupBy('dept')}>По отделам</button>
+          </div>
+        )}
+        <div className="cal-legend muted">
+          <span className="dot v-appr" /> одобрен <span className="dot v-pend" /> на согласовании <span className="dot v-off" /> выходной/праздник
         </div>
       </div>
 
-      {/* Таймлайн команды */}
       <div className="table-wrap">
         <table className="timeline">
           <thead>
             <tr>
               <th className="tl-name">Сотрудник</th>
-              {columns.map((c) => (
-                <th key={c.key} className={c.isToday ? 'tl-col today' : 'tl-col'}>
-                  <div>{c.label}</div><div className="tl-sub">{c.sub}</div>
-                </th>
-              ))}
+              {days.map((d) => {
+                const ds = toISO(d)
+                const off = isWeekend(d) || isHoliday(d)
+                const cls = ['tl-col']
+                if (ds === todayISO) cls.push('today')
+                if (off) cls.push('off')
+                return <th key={ds} className={cls.join(' ')}><div>{d.getDate()}</div><div className="tl-sub">{WD[d.getDay()]}</div></th>
+              })}
             </tr>
           </thead>
           <tbody>
-            {cal.members.map((m) => {
-              const mine = m.id === me?.employee_id
-              return (
-                <tr key={m.id} className={mine ? 'tl-me' : ''}>
-                  <td className="tl-name">{m.full_name}{mine && ' (вы)'}</td>
-                  {columns.map((c) => {
-                    const v = vacInCell(m.id, c)
-                    const cls = ['tl-cell']
-                    if (v) cls.push(v.status === 'approved' ? 'v-appr' : 'v-pend')
-                    if (mine && c.isDay && inSelection(c.start)) cls.push('v-sel')
-                    if (mine && canSelect && c.isDay) cls.push('clickable')
-                    return <td key={c.key} className={cls.join(' ')}
-                               title={v ? `${fmt(v.start_date)}–${fmt(v.end_date)} · ${STATUS_LABEL[v.status]}` : ''}
-                               onClick={mine ? () => clickMyCell(c) : undefined} />
-                  })}
-                </tr>
-              )
-            })}
+            {groups.map((g) => (
+              <Fragment key={g.key || 'single'}>
+                {g.key && (
+                  <tr className="tl-group">
+                    <td className="tl-name">{g.key}</td>
+                    <td colSpan={days.length} />
+                  </tr>
+                )}
+                {g.members.map((m) => {
+                  const mine = m.id === me?.employee_id
+                  return (
+                    <tr key={m.id} className={mine ? 'tl-me' : ''}>
+                      <td className="tl-name">{m.full_name}{mine && ' (вы)'}</td>
+                      {days.map((d) => {
+                        const ds = toISO(d)
+                        const v = vacInCell(m.id, ds)
+                        const cls = ['tl-cell']
+                        if (isWeekend(d) || isHoliday(d)) cls.push('off')
+                        if (ds === todayISO) cls.push('today')
+                        if (v) cls.push(v.status === 'approved' ? 'v-appr' : 'v-pend')
+                        if (mine && inSel(ds)) cls.push('v-sel')
+                        if (mine) cls.push('clickable')
+                        return <td key={ds} className={cls.join(' ')}
+                                   title={v ? `${fmt(v.start_date)}–${fmt(v.end_date)} · ${STATUS_LABEL[v.status]}` : ''}
+                                   onClick={mine ? () => clickMyCell(ds) : undefined} />
+                      })}
+                    </tr>
+                  )
+                })}
+              </Fragment>
+            ))}
+            <tr>
+              <td className="tl-more" colSpan={colCount}>
+                <button className="btn-ghost" onClick={() => setDayCount((c) => c + 90)}>Показать ещё →</button>
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
 
-      {/* Панель заявки по выделению */}
       {selRange && (
         <div className="card sel-bar">
-          <span>Выбрано: <b>{fmt(selRange[0])}–{fmt(selRange[1])}</b> · {selDays} дн. (мин {MIN_DAYS})</span>
+          <span>Выбрано: <b>{fmt(selRange[0])}–{fmt(selRange[1])}</b> · {selDays} дн.
+            {needReminder && <span className="remind"> · напоминание: по ТК РФ стоит взять хотя бы {REMIND_DAYS} дней подряд в этом году</span>}
+          </span>
           <span className="row-actions">
             <button className="btn-ghost" onClick={() => { setSelStart(null); setSelEnd(null) }}>Сбросить</button>
             <button onClick={submit}>Отправить заявку</button>
           </span>
         </div>
       )}
-      {canSelect && !selRange && (
-        <p className="muted">В своей строке кликните дату начала, затем дату конца отпуска.</p>
-      )}
+      {!selRange && <p className="muted">В своей строке кликните дату начала, затем дату конца отпуска.</p>}
 
-      {/* Блоки справа/снизу */}
       <div className="vac-blocks">
         <div className="card vac-block">
           <h3 className="card-title">Встречи сегодня</h3>
@@ -199,7 +212,6 @@ function Vacations() {
             </ul>
           )}
         </div>
-
         <div className="card vac-block">
           <h3 className="card-title">Мои заявки</h3>
           {myVacs.length === 0 ? <p className="muted">Заявок нет.</p> : (
@@ -211,7 +223,6 @@ function Vacations() {
             </ul>
           )}
         </div>
-
         {isApprover && (
           <div className="card vac-block">
             <h3 className="card-title">На согласовании</h3>

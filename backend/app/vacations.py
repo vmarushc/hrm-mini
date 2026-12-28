@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from .database import get_session
 from .models import (
-    Employee, User, Role,
+    Employee, EmploymentStatus, Team, User, Role,
     VacationRequest, VacationCreate, VacationRead, VacationStatus, VacationBalance,
     Meeting, MeetingRead,
 )
@@ -107,8 +107,7 @@ def create_vacation(
     if data.end_date < data.start_date:
         raise HTTPException(status_code=400, detail="Дата конца раньше начала")
     days = _days(data.start_date, data.end_date)
-    if days < MIN_REQUEST_DAYS:
-        raise HTTPException(status_code=400, detail=f"Отпуск не менее {MIN_REQUEST_DAYS} дней")
+    # Длина не ограничена снизу (правило «≥14 дней» — рекомендация, напоминание на фронте).
     available = _balance(user.employee_id, session).available
     if days > available:
         raise HTTPException(status_code=400, detail=f"Недостаточно дней (доступно {available})")
@@ -215,6 +214,8 @@ def reject_vacation(req_id: int, session: Session = Depends(get_session),
 class CalendarMember(BaseModel):
     id: int
     full_name: str
+    team: Optional[str] = None
+    department: str
 
 
 class TeamCalendar(BaseModel):
@@ -222,17 +223,23 @@ class TeamCalendar(BaseModel):
     vacations: list[VacationRead]
 
 
-# Таймлайн команды: участники + их отпуска (одобренные и на согласовании).
+# Таймлайн: HR видит всех (с группировкой по команде/отделу), остальные — свою команду.
 @router.get("/vacations/calendar", response_model=TeamCalendar)
 def team_calendar(session: Session = Depends(get_session), user: User = Depends(get_current_user)):
     me = session.get(Employee, user.employee_id) if user.employee_id else None
-    if me and me.team_id is not None:
-        members = session.exec(select(Employee).where(Employee.team_id == me.team_id)
-                               .order_by(Employee.full_name)).all()
-    else:
-        members = [me] if me else []
 
-    ids = [m.id for m in members]
+    if user.role == Role.hr:
+        emps = session.exec(select(Employee)
+                            .where(Employee.status == EmploymentStatus.active)
+                            .order_by(Employee.department, Employee.full_name)).all()
+    elif me and me.team_id is not None:
+        emps = session.exec(select(Employee).where(Employee.team_id == me.team_id)
+                            .order_by(Employee.full_name)).all()
+    else:
+        emps = [me] if me else []
+
+    team_names = {t.id: t.name for t in session.exec(select(Team)).all()}
+    ids = [e.id for e in emps]
     reqs = []
     if ids:
         reqs = session.exec(select(VacationRequest).where(
@@ -242,7 +249,11 @@ def team_calendar(session: Session = Depends(get_session), user: User = Depends(
             ]),
         )).all()
     return TeamCalendar(
-        members=[CalendarMember(id=m.id, full_name=m.full_name) for m in members],
+        members=[CalendarMember(
+            id=e.id, full_name=e.full_name,
+            team=team_names.get(e.team_id) if e.team_id else None,
+            department=e.department,
+        ) for e in emps],
         vacations=[_to_read(r, session) for r in reqs],
     )
 
