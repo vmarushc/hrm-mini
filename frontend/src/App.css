@@ -272,6 +272,10 @@ details summary { user-select: none; }
   background: #eff6ff; border-left: 3px solid var(--primary);
   border-radius: 6px; padding: 4px 8px; font-size: 13px;
 }
+.sched-allday {
+  background: #dcfce7; border: 1px solid #86efac; color: #166534;
+  border-radius: 8px; padding: 8px 12px; font-weight: 600; margin-bottom: 10px;
+}
 @media (max-width: 640px) { .profile-layout .profile, .day-sched { flex: 1 1 100%; } }
 
 /* ---- Канбан согласования ---- */

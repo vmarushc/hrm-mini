@@ -358,3 +358,21 @@ def my_meetings(session: Session = Depends(get_session), user: User = Depends(ge
     return session.exec(select(Meeting)
                         .where(Meeting.employee_id == user.employee_id)
                         .order_by(Meeting.starts_at)).all()
+
+
+# Встречи конкретного сотрудника: HR — любого, руководитель — свой отдел, сам — себя.
+@router.get("/meetings/employee/{employee_id}", response_model=list[MeetingRead])
+def employee_meetings(employee_id: int, session: Session = Depends(get_session),
+                      user: User = Depends(get_current_user)):
+    emp = session.get(Employee, employee_id)
+    if emp is None:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    if user.role == Role.manager:
+        me = session.get(Employee, user.employee_id) if user.employee_id else None
+        if not me or emp.department != me.department:
+            raise HTTPException(status_code=403, detail="Not enough permissions")
+    elif user.role == Role.employee and employee_id != user.employee_id:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    return session.exec(select(Meeting)
+                        .where(Meeting.employee_id == employee_id)
+                        .order_by(Meeting.starts_at)).all()

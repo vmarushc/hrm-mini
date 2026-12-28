@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom'
 import { useData } from './DataContext'
 import { apiSend, apiGet } from './api'
-import type { Meeting } from './types'
+import type { Meeting, Employee } from './types'
 import EmployeeCard from './EmployeeCard'
 import PeopleTable from './PeopleTable'
 import NameList from './NameList'
@@ -22,10 +22,14 @@ export function ProfilePage() {
   const { me, employees, teams, options, reload } = useData()
   const nav = useNavigate()
   const [meetings, setMeetings] = useState<Meeting[]>([])
+  const [selfEmp, setSelfEmp] = useState<Employee | null>(null)
   useEffect(() => { apiGet<Meeting[]>('/meetings/my').then(setMeetings).catch(() => {}) }, [])
+  useEffect(() => {
+    if (me?.employee_id) apiGet<Employee>(`/employees/${me.employee_id}`).then(setSelfEmp).catch(() => {})
+  }, [me])
   const isHR = me?.role === 'hr'
   const isManager = me?.role === 'manager'
-  const own = employees.find((e) => e.id === me?.employee_id)
+  const own = selfEmp || employees.find((e) => e.id === me?.employee_id)
   if (!own) return <p className="muted">Личная карточка недоступна (нет привязки к сотруднику).</p>
   const teamMembers = isManager ? employees.filter((e) => e.team_id === own.team_id && e.id !== own.id) : []
   const todayISO = new Date().toISOString().slice(0, 10)
@@ -39,7 +43,7 @@ export function ProfilePage() {
           onDeptClick={(isHR || isManager) ? (d) => nav(deptPath(d)) : null}
           onTeamClick={isHR ? (tid) => nav(`/org?team=${tid}`) : null}
           onManagerClick={isHR ? (id) => nav(`/employees/${id}`) : null} />
-        <DaySchedule meetings={todays} />
+        <DaySchedule meetings={todays} onVacation={own.current_status?.startsWith('В отпуске') || false} />
       </div>
       {teamMembers.length > 0 && (
         <>
@@ -51,8 +55,8 @@ export function ProfilePage() {
   )
 }
 
-// Расписание на сегодня: часы 9:00–20:00 со встречами.
-function DaySchedule({ meetings }: { meetings: Meeting[] }) {
+// Расписание на сегодня: событие «Отпуск» на весь день или часы 9:00–20:00 со встречами.
+function DaySchedule({ meetings, onVacation }: { meetings: Meeting[]; onVacation?: boolean }) {
   const hours = Array.from({ length: 12 }, (_, i) => 9 + i)  // 9..20
   const byHour: Record<number, Meeting[]> = {}
   for (const m of meetings) {
@@ -62,6 +66,7 @@ function DaySchedule({ meetings }: { meetings: Meeting[] }) {
   return (
     <div className="day-sched card">
       <h3 className="card-title">Сегодня · расписание</h3>
+      {onVacation && <div className="sched-allday">🌴 Отпуск — весь день</div>}
       <div className="sched-grid">
         {hours.map((h) => (
           <div className="sched-row" key={h}>
@@ -116,17 +121,30 @@ export function EmployeePage() {
   const { me, employees, terminated, teams, options, reload } = useData()
   const nav = useNavigate()
   const isHR = me?.role === 'hr'
-  const emp = [...employees, ...terminated].find((e) => e.id === Number(id))
+  const [detail, setDetail] = useState<Employee | null>(null)
+  const [meetings, setMeetings] = useState<Meeting[]>([])
+  const loadDetail = () => apiGet<Employee>(`/employees/${id}`).then(setDetail).catch(() => {})
+  useEffect(() => {
+    loadDetail()
+    apiGet<Meeting[]>(`/meetings/employee/${id}`).then(setMeetings).catch(() => setMeetings([]))
+  }, [id])
+
+  const emp = detail || [...employees, ...terminated].find((e) => e.id === Number(id))
   if (!emp) return <><BackBtn /><p className="muted">Сотрудник не найден.</p></>
   const back = () => { reload(); nav('/employees') }
+  const todayISO = new Date().toISOString().slice(0, 10)
+  const todays = meetings.filter((m) => m.starts_at.slice(0, 10) === todayISO)
   return (
     <>
       <BackBtn />
-      <EmployeeCard employee={emp} canEdit={isHR} teamName={emp.team_id != null ? teams[emp.team_id] : undefined}
-        options={options} onDeptClick={(d) => nav(deptPath(d))}
-        onTeamClick={isHR ? (tid) => nav(`/org?team=${tid}`) : null}
-        onManagerClick={isHR ? (mid) => nav(`/employees/${mid}`) : null}
-        onSaved={reload} onDeleted={back} />
+      <div className="profile-layout">
+        <EmployeeCard employee={emp} canEdit={isHR} teamName={emp.team_id != null ? teams[emp.team_id] : undefined}
+          options={options} onDeptClick={(d) => nav(deptPath(d))}
+          onTeamClick={isHR ? (tid) => nav(`/org?team=${tid}`) : null}
+          onManagerClick={isHR ? (mid) => nav(`/employees/${mid}`) : null}
+          onSaved={() => { reload(); loadDetail() }} onDeleted={back} />
+        <DaySchedule meetings={todays} onVacation={emp.current_status?.startsWith('В отпуске') || false} />
+      </div>
     </>
   )
 }
