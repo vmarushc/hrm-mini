@@ -7,6 +7,7 @@ import PeopleTable from './PeopleTable'
 import NameList from './NameList'
 import OrgTree from './OrgTree'
 import Recruitment from './Recruitment'
+import Vacations from './Vacations'
 import Placeholder from './Placeholder'
 
 function BackBtn() {
@@ -150,7 +151,7 @@ export function RecruitmentPage() {
 }
 
 export function VacationsPage() {
-  return <Placeholder title="Отпуска" text="Здесь появятся заявки на отпуска и больничные с согласованием руководителем." />
+  return <Vacations />
 }
 
 export function ReviewsPage() {

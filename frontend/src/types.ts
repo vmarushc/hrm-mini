@@ -10,6 +10,7 @@ export interface Employee {
   team_id: number | null
   manager_id: number | null
   manager_name: string | null
+  current_status: string | null
   hire_date: string | null
   grade: string | null
   salary: number | null
@@ -53,6 +54,31 @@ export interface Candidate {
   stage: string
   notes: string | null
   created_at: string
+}
+
+export type VacationStatus = 'pending_manager' | 'pending_hr' | 'approved' | 'rejected'
+
+export interface VacationRequest {
+  id: number
+  employee_id: number
+  employee_name: string | null
+  start_date: string
+  end_date: string
+  days: number
+  status: VacationStatus
+}
+
+export interface VacationBalance {
+  accrued: number
+  used: number
+  available: number
+}
+
+export interface Meeting {
+  id: number
+  title: string
+  starts_at: string
+  ends_at: string
 }
 
 export interface Options {

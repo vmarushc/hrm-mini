@@ -11,7 +11,7 @@ import random
 from datetime import date, timedelta
 
 from datetime import datetime
-from sqlalchemy import delete
+from sqlalchemy import delete, text
 from sqlmodel import SQLModel, Session, select
 
 from .database import engine
@@ -94,10 +94,17 @@ def _run():
 
     # Схему НЕ дропаем (ей управляет Alembic); на пустой БД создаём идемпотентно.
     SQLModel.metadata.create_all(engine)
-    # Чистим данные (в порядке, безопасном для внешних ключей).
+    # Чистим данные. На Postgres — TRUNCATE ... RESTART IDENTITY (сброс ID с 1),
+    # на остальных (SQLite) — обычное удаление строк.
     with Session(engine) as cleanup:
-        for model in (Candidate, Vacancy, Meeting, VacationRequest, User, Employee, Team):
-            cleanup.execute(delete(model))
+        if engine.dialect.name == "postgresql":
+            cleanup.execute(text(
+                'TRUNCATE team, employee, "user", vacancy, candidate, meeting, '
+                'vacationrequest RESTART IDENTITY CASCADE'
+            ))
+        else:
+            for model in (Candidate, Vacancy, Meeting, VacationRequest, User, Employee, Team):
+                cleanup.execute(delete(model))
         cleanup.commit()
 
     used_emails: set[str] = set()

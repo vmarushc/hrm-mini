@@ -195,7 +195,10 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
         {employee.photo_url
           ? <img className="avatar-img" src={employee.photo_url} alt={employee.full_name} />
           : <div className="avatar">{initials}</div>}
-        <div className="profile-name">{employee.full_name}</div>
+        <div>
+          <div className="profile-name">{employee.full_name}</div>
+          {employee.current_status && <span className="status-now">{employee.current_status}</span>}
+        </div>
         {canEdit && <button className="btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => setEditing(true)}>Редактировать</button>}
       </div>
       <dl className="profile-fields">
