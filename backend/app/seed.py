@@ -17,8 +17,11 @@ from sqlmodel import SQLModel, Session, select
 from .database import engine
 from .models import (
     Employee, EmploymentStatus, Team, User, Role, Vacancy, Candidate,
-    Meeting, VacationRequest, VacationStatus,
+    Meeting, VacationRequest, VacationStatus, Document, DocKind,
 )
+
+EQUIPMENT = ["MacBook Pro 16\"", "Dell UltraSharp 27\"", "Клавиатура Keychron",
+             "Гарнитура", "Док-станция", "iPhone 15"]
 
 MEETING_TITLES = [
     "Дейли", "1:1 с руководителем", "Планирование спринта", "Ревью кода",
@@ -100,10 +103,10 @@ def _run():
         if engine.dialect.name == "postgresql":
             cleanup.execute(text(
                 'TRUNCATE team, employee, "user", vacancy, candidate, meeting, '
-                'vacationrequest RESTART IDENTITY CASCADE'
+                'vacationrequest, document RESTART IDENTITY CASCADE'
             ))
         else:
-            for model in (Candidate, Vacancy, Meeting, VacationRequest, User, Employee, Team):
+            for model in (Candidate, Vacancy, Meeting, VacationRequest, Document, User, Employee, Team):
                 cleanup.execute(delete(model))
         cleanup.commit()
 
@@ -148,6 +151,8 @@ def _run():
             work_phone="+7 900 000-00-01",
             personal_phone="+7 900 000-00-02",
             messenger="@vseverov",
+            desk="A-1",
+            equipment='MacBook Pro 16", Dell UltraSharp 27"',
         )
         session.add(ceo)
         session.commit()
@@ -169,9 +174,17 @@ def _run():
                 is_lead = (i == 0)  # первый в команде — тим-лид
                 grade = "Lead" if is_lead else rng.choice(GRADES)
 
+                # HR-лида фиксируем (стабильный демо-логин), остальных — по генератору.
+                if team_name == "People" and is_lead:
+                    first, last = "Артём", "Волков"
+                    email = "artem.volkov@northbyte.io"
+                    used_emails.add(email)
+                else:
+                    email = make_email(first, last)
+
                 emp = Employee(
                     full_name=f"{first} {last}",
-                    email=make_email(first, last),
+                    email=email,
                     position=f"{team_name} Lead" if is_lead else position,
                     department=dept,
                     team_id=team.id,
@@ -184,6 +197,8 @@ def _run():
                     personal_phone=phone(),
                     messenger=messenger_for(first, last),
                     project=team_project,
+                    desk=f"{rng.choice('ABCD')}-{rng.randint(1, 60)}",
+                    equipment=", ".join(rng.sample(EQUIPMENT, 2)),
                 )
                 session.add(emp)
                 session.commit()
@@ -308,6 +323,18 @@ def _run():
                 employee_id=planned[0].id, start_date=today - timedelta(days=3),
                 end_date=today + timedelta(days=10), status=VacationStatus.approved,
             ))
+        session.commit()
+
+        # 8) Документы на подпись (у HR-лида и ещё нескольких — для демо).
+        doc_specs = [
+            ("Трудовой договор", DocKind.electronic, False),
+            ("Доп. соглашение об индексации", DocKind.electronic, False),
+            ("Согласие на обработку ПДн", DocKind.office, False),
+            ("Политика ИБ (ознакомление)", DocKind.electronic, True),
+        ]
+        for emp_id in [hr_lead_id, *[e.id for e in planned[:5]]]:
+            for title, kind, signed in doc_specs:
+                session.add(Document(employee_id=emp_id, title=title, kind=kind, signed=signed))
         session.commit()
 
         # Итоговая сводка.

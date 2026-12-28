@@ -19,7 +19,16 @@ export interface Employee {
   personal_phone: string | null
   messenger: string | null
   project: string | null
+  desk: string | null
+  equipment: string | null
   status: EmploymentStatus
+}
+
+export interface Document {
+  id: number
+  title: string
+  kind: 'office' | 'electronic'
+  signed: boolean
 }
 
 export interface Team {

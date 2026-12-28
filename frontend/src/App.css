@@ -286,10 +286,12 @@ details summary { user-select: none; }
 .kanban-card .row-actions { margin-top: 8px; }
 .kanban-empty { text-align: center; }
 .vac-block button:not(.btn-ghost):not(.btn-danger),
-.kanban button:not(.btn-ghost):not(.btn-danger) {
+.kanban button:not(.btn-ghost):not(.btn-danger),
+.plain-list button:not(.btn-ghost):not(.btn-danger) {
   padding: 6px 12px; border: none; border-radius: 8px;
   background: var(--primary); color: #fff; cursor: pointer; font-size: 13px;
 }
+.doc-list { padding: 8px 16px; }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 .bell { margin-left: 4px; font-size: 12px; }
 .vac-block .row-actions button:not(.btn-ghost):not(.btn-danger) {

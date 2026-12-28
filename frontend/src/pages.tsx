@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom'
 import { useData } from './DataContext'
-import { apiSend, apiGet } from './api'
-import type { Meeting, Employee } from './types'
+import { apiSend, apiGet, apiFetch } from './api'
+import type { Meeting, Employee, Document } from './types'
 import EmployeeCard from './EmployeeCard'
 import PeopleTable from './PeopleTable'
 import NameList from './NameList'
@@ -45,12 +45,41 @@ export function ProfilePage() {
           onManagerClick={isHR ? (id) => nav(`/employees/${id}`) : null} />
         <DaySchedule meetings={todays} onVacation={own.current_status?.startsWith('В отпуске') || false} />
       </div>
+      <MyDocuments />
       {teamMembers.length > 0 && (
         <>
           <h2 className="section-title">Моя команда · {teamMembers.length}</h2>
           <NameList employees={teamMembers} onEmployeeClick={(id) => nav(`/employees/${id}`)} />
         </>
       )}
+    </>
+  )
+}
+
+// Документы сотрудника на подпись.
+function MyDocuments() {
+  const [docs, setDocs] = useState<Document[]>([])
+  const load = () => { apiGet<Document[]>('/documents/my').then(setDocs).catch(() => {}) }
+  useEffect(load, [])
+  async function sign(id: number) {
+    try { await apiFetch(`/documents/${id}/sign`, { method: 'POST' }); load() } catch { /* */ }
+  }
+  if (docs.length === 0) return null
+  const pending = docs.filter((d) => !d.signed).length
+  return (
+    <>
+      <h2 className="section-title">Документы на подпись{pending > 0 ? ` · ${pending}` : ''}</h2>
+      <ul className="plain-list card doc-list">
+        {docs.map((d) => (
+          <li key={d.id} className="approve-row">
+            <span>{d.signed ? '✅' : '📄'} {d.title} ·{' '}
+              <span className="muted">{d.kind === 'office' ? 'лично в HR' : 'эл. подпись'}</span></span>
+            {!d.signed && (d.kind === 'electronic'
+              ? <button onClick={() => sign(d.id)}>Подписать</button>
+              : <span className="muted">зайти в HR</span>)}
+          </li>
+        ))}
+      </ul>
     </>
   )
 }

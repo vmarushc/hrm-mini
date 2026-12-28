@@ -31,6 +31,8 @@ class EmployeeBase(SQLModel):
     personal_phone: Optional[str] = None   # личный телефон
     messenger: Optional[str] = None        # контакт в мессенджере (напр. @telegram)
     project: Optional[str] = None          # проект/бизнес-юнит
+    desk: Optional[str] = None             # номер рабочего стола
+    equipment: Optional[str] = None        # оборудование (через запятую)
 
 
 # Единственный класс-таблица (table=True).
@@ -68,6 +70,8 @@ class EmployeeUpdate(SQLModel):
     personal_phone: Optional[str] = None
     messenger: Optional[str] = None
     project: Optional[str] = None
+    desk: Optional[str] = None
+    equipment: Optional[str] = None
 
 
 # ── Команды (оргструктура) ──────────────────────────────────────────────────
@@ -251,3 +255,34 @@ class MeetingRead(SQLModel):
     title: str
     starts_at: datetime
     ends_at: datetime
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Документы на подпись
+# ──────────────────────────────────────────────────────────────────────────
+
+class DocKind(str, enum.Enum):
+    office = "office"            # подписать лично в HR
+    electronic = "electronic"   # электронная подпись
+
+
+class Document(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    employee_id: int = Field(foreign_key="employee.id", index=True)
+    title: str
+    kind: DocKind = Field(default=DocKind.electronic)
+    signed: bool = Field(default=False)
+    created_at: date = Field(default_factory=date.today)
+
+
+class DocumentCreate(SQLModel):
+    employee_id: int
+    title: str
+    kind: DocKind = DocKind.electronic
+
+
+class DocumentRead(SQLModel):
+    id: int
+    title: str
+    kind: DocKind
+    signed: bool

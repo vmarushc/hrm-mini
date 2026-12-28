@@ -14,7 +14,7 @@ type Form = Record<string, string>
 const EMPTY: Form = {
   full_name: '', email: '', position: '', department: '', project: '',
   grade: '', salary: '', hire_date: '', work_phone: '', personal_phone: '',
-  messenger: '', manager_id: '', team_id: '', status: 'active',
+  messenger: '', manager_id: '', team_id: '', status: 'active', desk: '', equipment: '',
 }
 
 function fromEmployee(employee?: Employee): Form {
@@ -123,6 +123,8 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
           <Field label="Рабочий телефон"><input value={form.work_phone} onChange={(e) => set('work_phone', e.target.value)} /></Field>
           <Field label="Личный телефон"><input value={form.personal_phone} onChange={(e) => set('personal_phone', e.target.value)} /></Field>
           <Field label="Мессенджер"><input value={form.messenger} onChange={(e) => set('messenger', e.target.value)} /></Field>
+          <Field label="Рабочий стол"><input value={form.desk} onChange={(e) => set('desk', e.target.value)} /></Field>
+          <Field label="Оборудование"><input value={form.equipment} onChange={(e) => set('equipment', e.target.value)} /></Field>
           <Field label="Статус">
             <select value={form.status} onChange={(e) => set('status', e.target.value)}>
               <option value="active">Работает</option>
@@ -179,6 +181,8 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
     ['Рабочий телефон', tel(employee.work_phone)],
     ['Личный телефон', tel(employee.personal_phone)],
     ['Мессенджер (Telegram)', tg],
+    ['Рабочий стол', employee.desk || '—'],
+    ['Оборудование', employee.equipment || '—'],
     ['Дата найма', employee.hire_date || '—'],
     ['Статус', STATUS_LABEL[employee.status] || employee.status],
   ]
