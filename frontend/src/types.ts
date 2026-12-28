@@ -81,6 +81,16 @@ export interface Meeting {
   ends_at: string
 }
 
+export interface CalendarMember {
+  id: number
+  full_name: string
+}
+
+export interface TeamCalendar {
+  members: CalendarMember[]
+  vacations: VacationRequest[]
+}
+
 export interface Options {
   departments: string[]
   positions: string[]

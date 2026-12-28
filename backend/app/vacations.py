@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from .database import get_session
@@ -209,6 +210,41 @@ def reject_vacation(req_id: int, session: Session = Depends(get_session),
     session.commit()
     session.refresh(req)
     return _to_read(req, session)
+
+
+class CalendarMember(BaseModel):
+    id: int
+    full_name: str
+
+
+class TeamCalendar(BaseModel):
+    members: list[CalendarMember]
+    vacations: list[VacationRead]
+
+
+# Таймлайн команды: участники + их отпуска (одобренные и на согласовании).
+@router.get("/vacations/calendar", response_model=TeamCalendar)
+def team_calendar(session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+    me = session.get(Employee, user.employee_id) if user.employee_id else None
+    if me and me.team_id is not None:
+        members = session.exec(select(Employee).where(Employee.team_id == me.team_id)
+                               .order_by(Employee.full_name)).all()
+    else:
+        members = [me] if me else []
+
+    ids = [m.id for m in members]
+    reqs = []
+    if ids:
+        reqs = session.exec(select(VacationRequest).where(
+            VacationRequest.employee_id.in_(ids),
+            VacationRequest.status.in_([
+                VacationStatus.approved, VacationStatus.pending_manager, VacationStatus.pending_hr,
+            ]),
+        )).all()
+    return TeamCalendar(
+        members=[CalendarMember(id=m.id, full_name=m.full_name) for m in members],
+        vacations=[_to_read(r, session) for r in reqs],
+    )
 
 
 # Мои встречи на этой неделе.
