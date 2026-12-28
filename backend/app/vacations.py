@@ -216,6 +216,7 @@ class CalendarMember(BaseModel):
     full_name: str
     team: Optional[str] = None
     department: str
+    available: Optional[int] = None   # доступные дни; у не-HR/не-рук. видно только своё
 
 
 class TeamCalendar(BaseModel):
@@ -248,11 +249,14 @@ def team_calendar(session: Session = Depends(get_session), user: User = Depends(
                 VacationStatus.approved, VacationStatus.pending_manager, VacationStatus.pending_hr,
             ]),
         )).all()
+    is_approver = user.role in (Role.hr, Role.manager)
     return TeamCalendar(
         members=[CalendarMember(
             id=e.id, full_name=e.full_name,
             team=team_names.get(e.team_id) if e.team_id else None,
             department=e.department,
+            available=_balance(e.id, session).available
+            if (is_approver or e.id == user.employee_id) else None,
         ) for e in emps],
         vacations=[_to_read(r, session) for r in reqs],
     )

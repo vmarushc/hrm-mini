@@ -187,10 +187,17 @@ details summary { user-select: none; }
 .timeline { width: 100%; border-collapse: collapse; background: var(--card); font-size: 13px; }
 .timeline th, .timeline td { border: 1px solid var(--border); }
 .timeline .tl-name {
-  text-align: left; padding: 6px 10px; white-space: nowrap; min-width: 150px;
+  text-align: left; padding: 6px 10px; white-space: nowrap;
+  width: 180px; min-width: 180px; max-width: 180px;
+  overflow: hidden; text-overflow: ellipsis;
   position: sticky; left: 0; background: var(--card); z-index: 1;
 }
-.timeline thead .tl-name { background: #f9fafb; }
+.timeline .tl-days {
+  text-align: center; width: 46px; min-width: 46px;
+  position: sticky; left: 180px; background: var(--card); z-index: 1;
+}
+.timeline thead .tl-name, .timeline thead .tl-days { background: #f9fafb; }
+.timeline .tl-group .tl-name, .timeline .tl-group td { background: #eef2f7; }
 .tl-col { padding: 4px 2px; text-align: center; min-width: 30px; color: var(--muted); font-weight: 500; }
 .tl-col.today { background: #eff6ff; color: var(--primary); font-weight: 700; }
 .tl-sub { font-size: 10px; color: var(--muted); }
@@ -216,6 +223,16 @@ details summary { user-select: none; }
 .dot.v-pend { background: #fcd9a8; }
 .dot.v-off { background: #e5e7eb; }
 .remind { color: #b45309; }
+
+.vac-search {
+  flex: 1 1 200px; max-width: 320px; padding: 8px 12px;
+  border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;
+}
+.bell { margin-left: 4px; font-size: 12px; }
+.vac-block .row-actions button:not(.btn-ghost):not(.btn-danger) {
+  padding: 6px 12px; border: none; border-radius: 8px;
+  background: var(--primary); color: #fff; cursor: pointer; font-size: 13px;
+}
 
 .sel-bar {
   display: flex; justify-content: space-between; align-items: center;

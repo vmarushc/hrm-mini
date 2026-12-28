@@ -86,6 +86,7 @@ export interface CalendarMember {
   full_name: string
   team: string | null
   department: string
+  available: number | null
 }
 
 export interface TeamCalendar {

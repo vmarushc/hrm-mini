@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom'
 import { useData } from './DataContext'
-import { apiSend } from './api'
+import { apiSend, apiGet } from './api'
+import type { Meeting } from './types'
 import EmployeeCard from './EmployeeCard'
 import PeopleTable from './PeopleTable'
 import NameList from './NameList'
@@ -33,11 +34,31 @@ export function ProfilePage() {
         onDeptClick={(isHR || isManager) ? (d) => nav(deptPath(d)) : null}
         onTeamClick={isHR ? (tid) => nav(`/org?team=${tid}`) : null}
         onManagerClick={isHR ? (id) => nav(`/employees/${id}`) : null} />
+      <MyMeetings />
       {teamMembers.length > 0 && (
         <>
           <h2 className="section-title">Моя команда · {teamMembers.length}</h2>
           <NameList employees={teamMembers} onEmployeeClick={(id) => nav(`/employees/${id}`)} />
         </>
+      )}
+    </>
+  )
+}
+
+function MyMeetings() {
+  const [meetings, setMeetings] = useState<Meeting[]>([])
+  useEffect(() => { apiGet<Meeting[]>('/meetings/my').then(setMeetings).catch(() => {}) }, [])
+  const today = new Date().toISOString().slice(0, 10)
+  const todays = meetings.filter((m) => m.starts_at.slice(0, 10) === today)
+  return (
+    <>
+      <h2 className="section-title">Мои встречи сегодня</h2>
+      {todays.length === 0 ? <p className="muted">Встреч сегодня нет.</p> : (
+        <ul className="name-list">
+          {todays.map((m) => (
+            <li key={m.id}>{m.starts_at.slice(11, 16)}–{m.ends_at.slice(11, 16)} · {m.title}</li>
+          ))}
+        </ul>
       )}
     </>
   )

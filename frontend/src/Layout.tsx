@@ -7,7 +7,7 @@ const ROLE_LABEL: Record<string, string> = { hr: 'HR', manager: 'Руковод�
 const tabClass = ({ isActive }: { isActive: boolean }) => (isActive ? 'tab active' : 'tab')
 
 function Layout() {
-  const { me, error, logout } = useData()
+  const { me, error, logout, pendingVacCount } = useData()
   const [changing, setChanging] = useState(false)
   const isHR = me?.role === 'hr'
   const isStaff = isHR || me?.role === 'manager'   // видят список сотрудников
@@ -32,7 +32,9 @@ function Layout() {
         {isStaff && <NavLink to="/employees" className={tabClass}>Сотрудники</NavLink>}
         {isHR && <NavLink to="/org" className={tabClass}>Оргструктура</NavLink>}
         {isHR && <NavLink to="/recruitment" className={tabClass}>Найм</NavLink>}
-        <NavLink to="/vacations" className={tabClass}>Отпуска</NavLink>
+        <NavLink to="/vacations" className={tabClass}>
+          Отпуска{isStaff && pendingVacCount > 0 && <span className="bell">🔔{pendingVacCount}</span>}
+        </NavLink>
         {isStaff && <NavLink to="/reviews" className={tabClass}>Ревью</NavLink>}
       </nav>
 
