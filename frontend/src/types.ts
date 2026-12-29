@@ -46,13 +46,24 @@ export interface Me {
   must_change_password: boolean
 }
 
+export type VacancyStage =
+  'request' | 'ceo_approved' | 'sourcing' | 'interviewing' | 'offer' | 'onboarding'
+
 export interface Vacancy {
   id: number
   title: string
-  department: string
+  department: string | null
   team_id: number | null
+  project: string | null
+  grade: string | null
+  headcount: number
   status: 'open' | 'closed'
+  stage: VacancyStage
   opened_at: string
+  opened_by: number | null
+  assignee_id: number | null
+  assignee_name: string | null
+  team_name: string | null
 }
 
 export interface Candidate {
@@ -66,15 +77,20 @@ export interface Candidate {
 }
 
 export type VacationStatus = 'pending_manager' | 'pending_hr' | 'pending_signature' | 'approved' | 'rejected'
+export type LeaveKind = 'vacation' | 'sick' | 'absence'
 
 export interface VacationRequest {
   id: number
   employee_id: number
   employee_name: string | null
+  manager_id: number | null
+  manager_name: string | null
   start_date: string
   end_date: string
   days: number
   status: VacationStatus
+  kind: LeaveKind
+  sick_number: string | null
 }
 
 export interface VacationBalance {
@@ -113,6 +129,7 @@ export interface UrgentEmp {
 export interface VacStats {
   unused_days: number
   on_vacation_now: number
+  on_sick_now: number
   pending: number
   no_14_this_year: number
   urgent: UrgentEmp[]

@@ -37,3 +37,27 @@ def test_team_detail_with_members(client, make_user, auth_headers, session):
 
 def test_teams_require_auth(client):
     assert client.get("/teams").status_code == 401
+
+
+def test_hr_creates_team_new_department(client, make_user, auth_headers):
+    make_user("hr@ex.com", Role.hr)
+    r = client.post("/teams", json={"name": "Mobile", "department": "Engineering"},
+                    headers=auth_headers("hr@ex.com"))
+    assert r.status_code == 201
+    assert r.json()["name"] == "Mobile"
+    assert r.json()["department"] == "Engineering"
+
+
+def test_non_hr_cannot_create_team(client, make_user, auth_headers):
+    make_user("emp@ex.com", Role.employee)
+    r = client.post("/teams", json={"name": "X", "department": "Y"},
+                    headers=auth_headers("emp@ex.com"))
+    assert r.status_code == 403
+
+
+def test_create_team_duplicate_name_rejected(client, make_user, auth_headers, session):
+    _seed_team(session)   # создаёт команду "Core"
+    make_user("hr@ex.com", Role.hr)
+    r = client.post("/teams", json={"name": "Core", "department": "Eng"},
+                    headers=auth_headers("hr@ex.com"))
+    assert r.status_code == 400

@@ -16,8 +16,8 @@ from sqlmodel import SQLModel, Session, select
 
 from .database import engine
 from .models import (
-    Employee, EmploymentStatus, Team, User, Role, Vacancy, Candidate,
-    Meeting, VacationRequest, VacationStatus, Document, DocKind,
+    Employee, EmploymentStatus, Team, User, Role, Vacancy, VacancyStage, Candidate,
+    Meeting, VacationRequest, VacationStatus, LeaveKind, Document, DocKind,
 )
 
 EQUIPMENT = ["MacBook Pro 16\"", "Dell UltraSharp 27\"", "Клавиатура Keychron",
@@ -226,6 +226,12 @@ def _run():
         lead_ids = {t.lead_id for t in session.exec(select(Team)).all()}
 
         all_emps = session.exec(select(Employee)).all()
+        # Несколько недавних наймов — чтобы в демо были сотрудники на адаптации (испыт. срок).
+        recent_hires = [e for e in all_emps if e.id != ceo.id and e.id not in lead_ids][:4]
+        for i, emp in enumerate(recent_hires):
+            emp.hire_date = date.today() - timedelta(days=12 + i * 18)
+            session.add(emp)
+        session.commit()
         for emp in all_emps:
             if emp.id == ceo.id:
                 role = Role.hr
@@ -275,12 +281,23 @@ def _run():
         def team_id_of(name):
             t = session.exec(select(Team).where(Team.name == name)).first()
             return t.id if t else None
-        for title, dept, team_name in [
-            ("Senior Backend Engineer", "Engineering", "Platform"),
-            ("Product Manager", "Product", "Product"),
-            ("QA Engineer", "QA", "QA"),
+        def lead_of(team_name):
+            t = session.exec(select(Team).where(Team.name == team_name)).first()
+            return t.lead_id if t else None
+        people_lead = lead_of("People")   # HR-лид — закрепим за ним часть заявок
+        S = VacancyStage
+        # Каждое место — отдельная заявка (карточка) со своей стадией.
+        for title, dept, team_name, grade, assignee, stages in [
+            ("Senior Backend Engineer", "Engineering", "Platform", "Senior", people_lead, [S.interviewing, S.sourcing]),
+            ("Product Manager", "Product", "Product", "Middle", people_lead, [S.sourcing]),
+            ("QA Engineer", "QA", "QA", "Junior", None, [S.request, S.request, S.ceo_approved]),
+            ("Frontend Engineer", "Engineering", "Platform", "Middle", None, [S.ceo_approved]),
+            ("Data Analyst", "Data", "Data", "Senior", people_lead, [S.offer]),
         ]:
-            session.add(Vacancy(title=title, department=dept, team_id=team_id_of(team_name)))
+            for stage in stages:
+                session.add(Vacancy(title=title, department=dept, team_id=team_id_of(team_name),
+                                    headcount=1, opened_by=lead_of(team_name), stage=stage,
+                                    grade=grade, assignee_id=assignee))
         session.commit()
 
         # 6) Встречи на эту неделю (пн–пт, 9:00–20:00 МСК, по часу).
@@ -322,6 +339,25 @@ def _run():
             session.add(VacationRequest(
                 employee_id=planned[0].id, start_date=today - timedelta(days=3),
                 end_date=today + timedelta(days=10), status=VacationStatus.approved,
+            ))
+        # Больничные (kind=sick): один прямо сейчас, один завершённый — дни отпуска не тратят.
+        if len(planned) >= 3:
+            session.add(VacationRequest(
+                employee_id=planned[1].id, start_date=today - timedelta(days=1),
+                end_date=today + timedelta(days=4), status=VacationStatus.approved,
+                kind=LeaveKind.sick, sick_number="900 1234 5678",
+            ))
+            session.add(VacationRequest(
+                employee_id=planned[2].id, start_date=today - timedelta(days=40),
+                end_date=today - timedelta(days=33), status=VacationStatus.approved,
+                kind=LeaveKind.sick, sick_number="900 8765 4321",
+            ))
+        if len(planned) >= 4:
+            # Отсутствие (напр. командировка/без сохранения) прямо сейчас.
+            session.add(VacationRequest(
+                employee_id=planned[3].id, start_date=today,
+                end_date=today + timedelta(days=2), status=VacationStatus.approved,
+                kind=LeaveKind.absence,
             ))
         session.commit()
 

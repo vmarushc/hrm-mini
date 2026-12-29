@@ -1,12 +1,36 @@
 import { useState, type ReactNode } from 'react'
 import { apiFetch, apiSend } from './api'
 import type { Employee, Options } from './types'
-
-const STATUS_LABEL: Record<string, string> = { active: 'Работает', terminated: 'Уволен' }
+import { onProbation, probationEndStr } from './probation'
 
 export function formatMoney(amount: number | null | undefined): string | null {
   if (amount == null) return null
   return amount.toLocaleString('ru-RU') + ' ₽'
+}
+
+// Множественное число для «год / года / лет».
+function pluralYears(n: number): string {
+  const m10 = n % 10, m100 = n % 100
+  if (m10 === 1 && m100 !== 11) return 'год'
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return 'года'
+  return 'лет'
+}
+
+// Стаж от даты найма до сегодня: «3 года 2 мес. 5 дн.».
+export function formatTenure(hire: string): string {
+  const start = new Date(hire + 'T00:00:00')
+  const now = new Date()
+  if (isNaN(start.getTime()) || start > now) return ''
+  let years = now.getFullYear() - start.getFullYear()
+  let months = now.getMonth() - start.getMonth()
+  let days = now.getDate() - start.getDate()
+  if (days < 0) { months--; days += new Date(now.getFullYear(), now.getMonth(), 0).getDate() }
+  if (months < 0) { years--; months += 12 }
+  const parts: string[] = []
+  if (years) parts.push(`${years} ${pluralYears(years)}`)
+  if (months) parts.push(`${months} мес.`)
+  parts.push(`${days} дн.`)
+  return parts.join(' ')
 }
 
 type Form = Record<string, string>
@@ -152,6 +176,15 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
 
   if (!employee) return null
   const initials = employee.full_name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()
+  const tenure = employee.hire_date ? formatTenure(employee.hire_date) : ''
+  // Статус под именем: уволен → «Бывший сотрудник», иначе текущий статус (отпуск/больничный/встреча).
+  const statusText = employee.status === 'terminated' ? 'Бывший сотрудник' : employee.current_status
+  const statusKind = employee.status === 'terminated' ? 'term'
+    : statusText?.startsWith('На больничном') ? 'sick'
+    : statusText?.startsWith('Отсутствует') ? 'absence'
+    : statusText?.startsWith('В отпуске') ? 'vacation'
+    : statusText?.startsWith('На встрече') ? 'meeting'
+    : ''
   const managerName = employee.manager_name
   const deptValue: ReactNode = onDeptClick
     ? <button className="link-btn" onClick={() => onDeptClick(employee.department)}>{employee.department}</button>
@@ -183,9 +216,13 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
     ['Мессенджер (Telegram)', tg],
     ['Рабочий стол', employee.desk || '—'],
     ['Оборудование', employee.equipment || '—'],
-    ['Дата найма', employee.hire_date || '—'],
-    ['Статус', STATUS_LABEL[employee.status] || employee.status],
+    ['Дата найма', employee.hire_date
+      ? <>{employee.hire_date}{tenure && <span className="muted"> · {tenure}</span>}</>
+      : '—'],
   ]
+  if (onProbation(employee)) {
+    rows.push(['Адаптация', <span className="kind-new-text">до {probationEndStr(employee.hire_date!)}</span>])
+  }
   if (employee.salary != null) {
     rows.splice(6, 0, ['Зарплата',
       <button className="link-btn" onClick={() => setRevealSalary((v) => !v)}>
@@ -201,7 +238,18 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
           : <div className="avatar">{initials}</div>}
         <div>
           <div className="profile-name">{employee.full_name}</div>
-          {employee.current_status && <span className="status-now">{employee.current_status}</span>}
+          <div className="profile-badges">
+            {statusText && (
+              <span className={'status-now' + (statusKind ? ` kind-${statusKind}` : '')}>
+                {statusText}
+              </span>
+            )}
+            {onProbation(employee) && (
+              <span className="status-now kind-new" title={`Адаптация до ${probationEndStr(employee.hire_date!)}`}>
+                🌱 Новый сотрудник
+              </span>
+            )}
+          </div>
         </div>
         {canEdit && <button className="btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => setEditing(true)}>Редактировать</button>}
       </div>

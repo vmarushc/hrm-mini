@@ -140,6 +140,16 @@ class VacancyStatus(str, enum.Enum):
     closed = "closed"
 
 
+# Стадии воронки вакансии (канбан в разделе «Найм»).
+class VacancyStage(str, enum.Enum):
+    request = "request"             # создана заявка на вакансию
+    ceo_approved = "ceo_approved"   # одобрено CEO
+    sourcing = "sourcing"           # в поиске кандидатов
+    interviewing = "interviewing"   # в процессе собеседований
+    offer = "offer"                 # сделан оффер
+    onboarding = "onboarding"       # на оформлении в компанию
+
+
 # Этапы воронки кандидата.
 class CandidateStage(str, enum.Enum):
     applied = "applied"
@@ -152,24 +162,43 @@ class CandidateStage(str, enum.Enum):
 
 class VacancyBase(SQLModel):
     title: str
-    department: str
+    department: Optional[str] = None     # None для вакансий, привязанных к проекту
     team_id: Optional[int] = Field(default=None, foreign_key="team.id")
+    project: Optional[str] = None        # привязка к проекту (режим «по проектам»)
+    grade: Optional[str] = None          # грейд открываемой позиции
+    headcount: int = Field(default=1)   # сколько сотрудников нужно нанять
 
 
 class Vacancy(VacancyBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     status: VacancyStatus = Field(default=VacancyStatus.open)
+    stage: VacancyStage = Field(default=VacancyStage.request)
     opened_at: date = Field(default_factory=date.today)
+    opened_by: Optional[int] = Field(default=None, foreign_key="employee.id")  # кто открыл
+    assignee_id: Optional[int] = Field(default=None, foreign_key="employee.id")  # HR-ответственный
 
 
 class VacancyCreate(VacancyBase):
     pass
 
 
+class VacancyStageUpdate(SQLModel):
+    stage: VacancyStage
+
+
+class VacancyAssigneeUpdate(SQLModel):
+    assignee_id: Optional[int] = None
+
+
 class VacancyRead(VacancyBase):
     id: int
     status: VacancyStatus
+    stage: VacancyStage = VacancyStage.request
     opened_at: date
+    opened_by: Optional[int] = None
+    assignee_id: Optional[int] = None
+    assignee_name: Optional[str] = None
+    team_name: Optional[str] = None   # имя команды (для отображения)
 
 
 class CandidateBase(SQLModel):
@@ -211,12 +240,20 @@ class VacationStatus(str, enum.Enum):
     rejected = "rejected"                     # отклонено
 
 
+class LeaveKind(str, enum.Enum):
+    vacation = "vacation"   # отпуск (расходует дни, проходит согласование)
+    sick = "sick"           # больничный (дни не расходует, нужен номер листа)
+    absence = "absence"     # отсутствие (дни не расходует, фиксируется сразу)
+
+
 class VacationRequest(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     employee_id: int = Field(foreign_key="employee.id", index=True)
     start_date: date
     end_date: date
     status: VacationStatus = Field(default=VacationStatus.pending_manager)
+    kind: LeaveKind = Field(default=LeaveKind.vacation)
+    sick_number: Optional[str] = None   # номер больничного листа (для kind=sick)
     created_at: date = Field(default_factory=date.today)
 
 
@@ -224,16 +261,22 @@ class VacationCreate(SQLModel):
     start_date: date
     end_date: date
     employee_id: Optional[int] = None   # HR может назначить отпуск другому сотруднику
+    kind: LeaveKind = LeaveKind.vacation
+    sick_number: Optional[str] = None
 
 
 class VacationRead(SQLModel):
     id: int
     employee_id: int
     employee_name: Optional[str] = None   # заполняется для календаря команды
+    manager_id: Optional[int] = None      # руководитель-согласующий
+    manager_name: Optional[str] = None
     start_date: date
     end_date: date
     days: int
     status: VacationStatus
+    kind: LeaveKind = LeaveKind.vacation
+    sick_number: Optional[str] = None
 
 
 class VacationBalance(SQLModel):

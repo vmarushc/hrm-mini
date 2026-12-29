@@ -11,6 +11,15 @@
 
 * { box-sizing: border-box; }
 
+/* Единый вид выпадающих списков: убираем нативную стрелку, рисуем свою с отступом,
+   чтобы она не упиралась в правый край. padding-right резервирует место под стрелку. */
+select {
+  appearance: none; -webkit-appearance: none; -moz-appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 11px;
+  padding-right: 32px; cursor: pointer;
+}
+
 .container {
   max-width: 980px;
   margin: 0 auto;
@@ -64,9 +73,17 @@ button { font-family: inherit; }
 .tab {
   padding: 9px 18px; border: none; background: none; cursor: pointer;
   font-size: 14px; color: var(--muted); border-bottom: 2px solid transparent;
+  text-decoration: none;
 }
 .tab:hover { color: var(--text); }
 .tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+/* Красный кружок-счётчик (непрочитанные / ожидают решения) */
+.tab-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px;
+  border-radius: 999px; background: #ef4444; color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 1; vertical-align: middle;
+}
 
 /* ---- Sections ---- */
 .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 20px 0 12px; }
@@ -138,13 +155,72 @@ button { font-family: inherit; }
 }
 
 /* ---- Org tree ---- */
-.org-ceo { padding: 10px 12px; font-weight: 600; }
-.org-dept { padding: 12px 16px; margin-bottom: 10px; }
-.org-dept > summary { font-size: 16px; cursor: pointer; }
-.org-team { margin: 10px 0 10px 16px; }
-.org-team > summary { cursor: pointer; padding: 6px 0; }
-.org-team .name-list { margin-left: 16px; margin-top: 6px; }
 details summary { user-select: none; }
+
+/* ---- Дерево оргструктуры (стиль tree с соединительными линиями) ---- */
+.org-tree .stat { cursor: default; }
+.org-tree .stat:hover { box-shadow: none; }
+.tree { list-style: none; margin: 0; padding: 0; }
+.tree .tree { margin-left: 22px; }
+/* вложенные узлы получают вертикальную и горизонтальную линии-связи */
+.tree .tree > .tw-li { position: relative; padding-left: 18px; }
+.tree .tree > .tw-li::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0;
+  border-left: 1.5px solid var(--border);
+}
+.tree .tree > .tw-li:last-child::before { bottom: auto; height: 17px; }
+.tree .tree > .tw-li::after {
+  content: ''; position: absolute; left: 0; top: 17px; width: 13px;
+  border-top: 1.5px solid var(--border);
+}
+.tw-row { display: flex; align-items: center; gap: 7px; padding: 5px 2px; border-radius: 8px; }
+.tw-grp { font-size: 15px; }
+.tw-grp.tw-dept { font-size: 16px; font-weight: 700; }
+.tw-grp.tw-team { font-weight: 600; }
+.tw-grp.tw-role { font-size: 13px; }
+.tw-role-name { color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; font-size: 12px; }
+.tw-grp.tw-grade { font-size: 13px; }
+.tw-grade-name { color: #475569; font-weight: 600; font-size: 12px; }
+/* Сотрудники грейда — компактным списком через запятую */
+.tw-names .tw-namelist { flex-wrap: wrap; row-gap: 2px; padding: 3px 2px; font-size: 14px; }
+.tw-namelist .link-btn { cursor: grab; }
+.tw-grp:hover { background: #f1f5f9; }
+/* Кнопки «+ роль» / «+ новая роль» как часть дерева (под сотрудниками) */
+.tw-add {
+  border: 1px dashed #cbd5e1; background: none; cursor: pointer;
+  color: var(--primary); font-size: 12px; padding: 3px 10px; border-radius: 8px;
+}
+.tw-add:hover { background: #eff6ff; border-color: var(--primary); }
+.tw-add-role { color: var(--muted); }
+.tw-add-role:hover { color: var(--primary); }
+.tw-caret {
+  border: none; background: none; cursor: pointer; font-size: 12px; color: var(--muted);
+  width: 18px; padding: 0; line-height: 1;
+}
+.tw-leaf[draggable="true"] { cursor: grab; }
+.tw-leaf[draggable="true"]:active { cursor: grabbing; }
+.tw-ava {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 50%; flex: 0 0 auto;
+  background: #e0e7ff; color: #4338ca; font-size: 11px; font-weight: 700;
+}
+.tw-ava-ceo { background: #fde68a; color: #92400e; }
+.tw-ceo .tw-row { font-weight: 600; }
+.tw-actions { margin-left: auto; display: inline-flex; gap: 10px; opacity: 0; transition: opacity 0.1s; }
+.tw-grp:hover .tw-actions { opacity: 1; }
+.tw-actions .link-btn { font-size: 12px; }
+/* Открытая вакансия в дереве: нейтральная строка + бейдж стадии + крестик */
+.tw-vac { gap: 10px; }
+.tw-vac-pos { color: var(--muted); font-size: 13px; }
+.tw-vac-stage { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.tw-vac-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
+.tw-vac-close {
+  margin-left: auto; border: none; background: none; cursor: pointer;
+  color: #9ca3af; font-size: 13px; width: 20px; height: 20px; border-radius: 50%; line-height: 1;
+}
+.tw-vac-close:hover { background: #f1f5f9; color: var(--danger); }
+.tw-highlight > .tw-row { background: #eff6ff; outline: 1.5px solid var(--primary); }
+@media (max-width: 560px) { .tw-actions { opacity: 1; } }
 
 /* ---- Toolbar / segmented ---- */
 .toolbar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
@@ -169,21 +245,33 @@ details summary { user-select: none; }
 }
 @media (max-width: 560px) { .edit-grid { grid-template-columns: 1fr; } }
 
-/* draggable items */
-.org-team .name-list li[draggable="true"], .org-dept .name-list li[draggable="true"] { cursor: grab; }
-.org-dept.card { transition: background 0.15s; }
-.org-team.highlight {
-  background: #eff6ff; border: 1px solid var(--primary);
-  border-radius: 10px; padding: 8px 12px;
-}
-
 .placeholder { padding: 28px; }
+
+/* Единое пустое состояние: белая подложка, центрированное сообщение */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: 8px; min-height: 320px; padding: 40px 24px;
+}
+.empty-icon { font-size: 40px; line-height: 1; opacity: 0.85; }
+.empty-title { font-size: 16px; font-weight: 600; color: var(--text); }
+.empty-hint { font-size: 14px; max-width: 420px; }
 
 /* ---- Статус "сейчас" на карточке ---- */
 .status-now {
   display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 600;
   color: #92400e; background: #fef3c7; padding: 2px 10px; border-radius: 999px;
 }
+/* Единая палитра типов событий — чтобы цвет бейджа под именем совпадал с календарём.
+   Идёт ПОСЛЕ .status-now, поэтому перекрывает его базовый жёлтый у бейджа-статуса. */
+.kind-vacation { background: #60a5fa; color: #fff; }
+.kind-sick { background: #f0abc0; color: #6b1f3a; }
+.kind-absence { background: #c4b5fd; color: #332066; }
+.kind-meeting { background: #c7d2fe; color: #3730a3; }
+.kind-term { background: #e5e7eb; color: #4b5563; }
+.kind-new { background: #dcfce7; color: #166534; }
+.kind-new-text { color: #166534; font-weight: 600; }
+.profile-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.tw-new { margin-left: 4px; font-size: 12px; cursor: help; }
 
 /* ---- Отпуска: баланс + таймлайн ---- */
 .vac-balance { margin: 4px 0 14px; }
@@ -216,6 +304,8 @@ details summary { user-select: none; }
 .tl-cell.today { background: #e0edff; }
 .tl-cell.v-appr { background: #60a5fa; }        /* одобрен (перекрывает выходной) */
 .tl-cell.v-pend { background: #fcd9a8; }        /* на согласовании */
+.tl-cell.v-sick { background: #f0abc0; }        /* больничный */
+.tl-cell.v-abs { background: #c4b5fd; }         /* отсутствие */
 .tl-cell.v-sel { outline: 2px solid var(--primary); outline-offset: -2px; background: #bfdbfe; }
 .tl-cell.clickable { cursor: pointer; }
 .tl-cell.clickable:hover { background: #e0e7ff; }
@@ -229,8 +319,16 @@ details summary { user-select: none; }
 .cal-legend .dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
 .dot.v-appr { background: #60a5fa; }
 .dot.v-pend { background: #fcd9a8; }
+.dot.v-sick { background: #f0abc0; }
+.dot.v-abs { background: #c4b5fd; }
 .dot.v-off { background: #e5e7eb; }
+.v-sick-badge { background: #fce4ec; color: #be185d; }
+.v-abs-badge { background: #ede9fe; color: #6d28d9; }
+.num-input { padding: 5px 9px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; max-width: 150px; }
 .remind { color: #b45309; }
+/* Сегментированный выбор типа события в попапе */
+.kind-seg { display: flex; margin: 2px 0 12px; }
+.kind-seg .seg { flex: 1; text-align: center; }
 
 .cal-controls { align-items: center; }
 .vac-search {
@@ -256,14 +354,44 @@ details summary { user-select: none; }
   padding: 4px; border-bottom: 1px solid var(--border);
 }
 .tl-months .tl-name, .tl-months .tl-days { background: #f9fafb; }
+
+/* Закреплённая шапка таймлайна (скролл внутри обёртки).
+   Высота строки месяцев ЖЁСТКО фиксирована, а строка дней прилипает на 1px выше
+   её низа — так между sticky-строками не возникает прозрачной полосы, сквозь
+   которую при скролле просвечивала таблица. */
+.timeline-wrap { max-height: 70vh; overflow: auto; }
+.timeline thead th { position: sticky; z-index: 2; }
+.timeline thead tr.tl-months th { top: 0; height: 30px; box-sizing: border-box; }
+.timeline thead tr:not(.tl-months) th { top: 29px; }
+.timeline thead .tl-col { background: #f9fafb; }
+.timeline thead .tl-name, .timeline thead .tl-days { z-index: 4; }
 .tl-urgent .tl-name { color: #b91c1c; }
-.filter-chip { margin: 0 0 12px; font-size: 14px; }
+/* Индикатор активного фильтра — аккуратная пилюля с кнопкой сброса */
+.filter-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 14px; flex-wrap: wrap; }
+.filter-pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 4px 6px 4px 14px; font-weight: 600;
+}
+.filter-pill-count {
+  background: #c7d2fe; color: #312e81; border-radius: 999px; font-size: 12px; padding: 0 8px; font-weight: 700;
+}
+.filter-x {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 50%; border: none; cursor: pointer;
+  background: #c7d2fe; color: #312e81; font-size: 15px; line-height: 1; padding: 0;
+}
+.filter-x:hover { background: #a5b4fc; }
 
 /* ---- Личная карточка: карточка + расписание дня (равная высота) ---- */
 .profile-layout { display: flex; gap: 20px; align-items: stretch; flex-wrap: wrap; }
 .profile-layout .profile { flex: 0 1 520px; margin: 0; }
 .day-sched { flex: 1 1 320px; padding: 16px; display: flex; flex-direction: column; }
 .sched-grid { display: flex; flex-direction: column; flex: 1; }
+/* Цельнодневное событие — большой горизонтальный блок (цвет совпадает с календарём) */
+.sched-allday {
+  border-radius: 10px; padding: 12px 14px; margin-bottom: 10px;
+  font-weight: 700; font-size: 14px; text-align: center;
+}
 .sched-row { display: flex; gap: 10px; border-top: 1px solid #f1f5f9; flex: 1; min-height: 34px; padding: 4px 0; align-items: center; }
 .sched-row:first-child { border-top: none; }
 .sched-hour { width: 52px; flex-shrink: 0; color: var(--muted); font-size: 13px; }
@@ -272,10 +400,8 @@ details summary { user-select: none; }
   background: #eff6ff; border-left: 3px solid var(--primary);
   border-radius: 6px; padding: 4px 8px; font-size: 13px;
 }
-.sched-allday {
-  background: #dcfce7; border: 1px solid #86efac; color: #166534;
-  border-radius: 8px; padding: 8px 12px; font-weight: 600; margin-bottom: 10px;
-}
+.field-row { display: flex; gap: 12px; }
+.field-row .field { flex: 1 1 0; }
 @media (max-width: 640px) { .profile-layout .profile, .day-sched { flex: 1 1 100%; } }
 
 /* ---- Канбан согласования ---- */
@@ -285,13 +411,68 @@ details summary { user-select: none; }
 .kanban-card { padding: 10px 12px; margin-bottom: 8px; font-size: 14px; }
 .kanban-card .row-actions { margin-top: 8px; }
 .kanban-empty { text-align: center; }
-.vac-block button:not(.btn-ghost):not(.btn-danger),
-.kanban button:not(.btn-ghost):not(.btn-danger),
-.plain-list button:not(.btn-ghost):not(.btn-danger) {
+
+/* ---- Канбан-доски процессов (стиль Notion). Общие классы .kb-* ---- */
+.kb-board {
+  display: flex; gap: 14px; align-items: flex-start; overflow-x: auto; padding-bottom: 10px;
+  scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent;
+}
+.kb-board::-webkit-scrollbar { height: 10px; }
+.kb-board::-webkit-scrollbar-track { background: transparent; }
+.kb-board::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+.kb-board::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+/* Колонки гибкие: тянутся на всю ширину (все статусы видны), при нехватке — скролл */
+.kb-col {
+  flex: 1 1 0; min-width: 210px; background: #f4f5f7; border-radius: 12px; padding: 8px;
+  display: flex; flex-direction: column; transition: background 0.12s, box-shadow 0.12s;
+}
+.kb-col.drag-over { background: #e8eefc; box-shadow: inset 0 0 0 2px var(--primary); }
+.kb-col-head { display: flex; align-items: center; gap: 8px; padding: 6px 6px 10px; }
+.kb-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+.kb-col-title { font-weight: 600; font-size: 13px; color: #374151; flex: 1; }
+.kb-count { font-size: 12px; color: var(--muted); background: #e5e7eb; border-radius: 999px; padding: 1px 8px; }
+.kb-col-body { display: flex; flex-direction: column; gap: 8px; min-height: 60px; }
+.kb-card {
+  background: #fff; border: 1px solid #e5e7eb; border-top: 3px solid #e5e7eb;
+  border-radius: 10px; padding: 12px; cursor: grab; box-shadow: 0 1px 2px rgba(16,24,40,0.06);
+  transition: box-shadow 0.12s;
+}
+.kb-card:hover { box-shadow: 0 4px 12px rgba(16,24,40,0.12); }
+.kb-card:active { cursor: grabbing; }
+.kb-card.active { box-shadow: 0 0 0 2px var(--primary); }
+.kb-card-title { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.kb-card-meta { font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+.kb-card-tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.kb-card .row-actions { margin-top: 10px; gap: 8px; }
+.chip { font-size: 11px; font-weight: 600; border-radius: 6px; padding: 2px 8px; }
+.chip-count { background: #eef2ff; color: #4338ca; }
+.chip-grade { background: #ecfdf5; color: #047857; }
+.chip-days { background: #f1f5f9; color: #475569; }
+.kb-approver { margin-top: 10px; font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kb-remind { font-size: 12px; padding: 3px 10px; margin-left: auto; }
+.kb-reminded { font-size: 12px; color: #047857; margin-left: auto; font-weight: 600; }
+.kb-empty {
+  border: 1.5px dashed #d1d5db; border-radius: 10px; padding: 14px;
+  text-align: center; font-size: 12px; color: #9ca3af;
+}
+.kb-add {
+  border: 1.5px dashed #c7d2fe; background: none; cursor: pointer;
+  color: var(--primary); font-size: 13px; font-weight: 600; border-radius: 10px; padding: 10px;
+}
+.kb-add:hover { background: #eff6ff; border-color: var(--primary); }
+.kb-assignee { margin-top: 10px; display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.kb-assignee select {
+  flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 6px;
+  font-size: 12px; background: #fff; cursor: pointer;
+}
+.rec-hint { margin-top: 12px; }
+.rec-candidates { margin-top: 16px; }
+.vac-block button:not(.btn-ghost):not(.btn-danger):not(.link-btn),
+.kb-card button:not(.btn-ghost):not(.btn-danger):not(.link-btn),
+.plain-list button:not(.btn-ghost):not(.btn-danger):not(.link-btn) {
   padding: 6px 12px; border: none; border-radius: 8px;
   background: var(--primary); color: #fff; cursor: pointer; font-size: 13px;
 }
-.doc-list { padding: 8px 16px; }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 .bell { margin-left: 4px; font-size: 12px; }
 .vac-block .row-actions button:not(.btn-ghost):not(.btn-danger) {
@@ -311,10 +492,27 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .vac-blocks { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 16px; }
 .vac-block { flex: 1 1 260px; padding: 16px; }
 .vac-block .card-title { font-size: 15px; }
+/* ───────────────────────────────────────────────────────────────────────────
+   КОНВЕНЦИЯ ОТСТУПОВ (чтобы не плодить баги «текст прилип к краю»):
+   1. .card сам по себе НЕ имеет внутренних отступов — он лишь рамка/фон.
+      Контент внутри карточки обязан задать свой padding (напр. .card + .form,
+      .vac-block, .kanban-card) ИЛИ использовать готовый паттерн ниже.
+   2. Список, который сам является карточкой, размечается как
+      `<ul class="plain-list card">` — отступы даёт КОМПАУНДНЫЙ селектор
+      `.plain-list.card` (специфичность 2), поэтому его НЕ перебьёт одиночный
+      `.plain-list { padding:0 }` независимо от порядка правил в файле.
+      Это и было причиной бага: вариант-одиночка проигрывал по порядку.
+   3. Правило: переопределяя свойство у «варианта», всегда повышай
+      специфичность компаундом (.base.variant), а не полагайся на порядок строк.
+   4. Строки-флексы (.approve-row) должны иметь min-width:0 на тексте, иначе
+      длинная строка выдавливает соседа за край вместо переноса.
+   ─────────────────────────────────────────────────────────────────────────── */
 .plain-list { list-style: none; padding: 0; margin: 0; font-size: 14px; }
-.plain-list li { padding: 6px 0; border-bottom: 1px solid #f1f5f9; }
+.plain-list.card { padding: 4px 16px; }     /* список-карточка: горизонт. инсет */
+.plain-list li { padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
 .plain-list li:last-child { border-bottom: none; }
-.approve-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.approve-row { display: flex; justify-content: space-between; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.approve-row > :first-child { min-width: 0; overflow-wrap: anywhere; }   /* текст переносится, не клипается */
 .vstatus { font-size: 12px; padding: 1px 8px; border-radius: 999px; }
 .vstatus.approved { background: #dcfce7; color: #166534; }
 .vstatus.pending_manager, .vstatus.pending_hr { background: #fef3c7; color: #92400e; }
@@ -326,21 +524,54 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   display: flex; align-items: flex-start; justify-content: center;
   padding: 40px 16px; overflow-y: auto; z-index: 100;
 }
-.modal { width: 100%; max-width: 440px; padding: 20px; }
+.modal { width: 100%; max-width: 440px; padding: 24px; border-radius: 16px; box-shadow: 0 20px 60px rgba(16,24,40,0.28); }
+.modal .card-title { margin-bottom: 2px; font-size: 18px; }
+/* Подзаголовок сразу под заголовком (напр. отдел·команда) */
+.modal .card-title + .muted { margin: 0 0 18px; font-size: 13px; }
+/* Вертикальный ритм между полями в модале */
+.modal .field { margin-bottom: 14px; }
+.modal .field:last-of-type { margin-bottom: 4px; }
+/* Попап просмотра документа (заглушка) */
+.doc-modal { max-width: 560px; }
+.doc-link { text-align: left; }
+.doc-preview { background: #f1f5f9; border-radius: 10px; padding: 18px; margin: 8px 0 4px; max-height: 50vh; overflow: auto; }
+.doc-page { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 24px; min-height: 240px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+.doc-ph-title { font-weight: 700; font-size: 16px; margin-bottom: 16px; }
+.doc-ph-line { height: 10px; background: #e5e7eb; border-radius: 4px; margin: 10px 0; }
+.doc-ph-line.short { width: 55%; }
+.doc-ph-note { margin-top: 20px; text-align: center; }
 .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .modal-head h3 { margin: 0; font-size: 17px; }
 .edit-form { display: flex; flex-direction: column; gap: 10px; }
-.field { display: flex; flex-direction: column; gap: 4px; }
+/* Подпись поля — мелкая и приглушённая; значение (input/select) — обычный тёмный текст */
+.field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); font-weight: 500; }
 .field span { font-size: 13px; color: var(--muted); }
 .field input, .field select {
-  padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;
+  padding: 9px 11px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;
+  color: var(--text); font-weight: 400; background: #fff;
 }
-.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.field input:focus, .field select:focus {
+  outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12);
+}
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; }
 .modal-actions button[type="submit"] {
   padding: 8px 18px; border: none; border-radius: 8px;
   background: var(--primary); color: #fff; font-size: 14px; cursor: pointer;
 }
 .modal-actions button[type="submit"]:hover { background: var(--primary-dark); }
+/* Парные кнопки действий: подтверждение (положительная) / отмена (отрицательная).
+   Все скруглены — чтобы не появлялись «квадратные» дефолтные кнопки. */
+.btn-confirm {
+  padding: 8px 18px; border: none; border-radius: 8px; font-size: 14px; font-weight: 500;
+  background: #16a34a; color: #fff; cursor: pointer;
+}
+.btn-confirm:hover { background: #15803d; }
+.btn-confirm:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-cancel {
+  padding: 8px 18px; border: 1px solid #fecaca; border-radius: 8px; font-size: 14px;
+  background: #fff; color: #dc2626; cursor: pointer;
+}
+.btn-cancel:hover { background: #fef2f2; }
 .profile-fields { margin: 0; }
 .profile-row { display: flex; padding: 9px 0; border-bottom: 1px solid #f1f5f9; }
 .profile-row:last-child { border-bottom: none; }
@@ -393,3 +624,8 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .rec-candidates select {
   padding: 6px 9px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px;
 }
+/* Резервируем место под кастомную стрелку у селектов со своим padding */
+.field select, .edit-grid .field select, .kb-assignee select, .rec-candidates select, .table select {
+  padding-right: 32px;
+}
+.kb-assignee select { padding-right: 26px; background-position: right 7px center; }
