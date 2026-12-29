@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { apiFetch, apiSend } from './api'
 import type { Employee, Options } from './types'
 import { onProbation, probationEndStr } from './probation'
+import { avatarColor } from './avatar'
 
 export function formatMoney(amount: number | null | undefined): string | null {
   if (amount == null) return null
@@ -235,7 +236,7 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
       <div className="profile-head">
         {employee.photo_url
           ? <img className="avatar-img" src={employee.photo_url} alt={employee.full_name} />
-          : <div className="avatar">{initials}</div>}
+          : <div className="avatar" style={avatarColor(employee.full_name)}>{initials}</div>}
         <div>
           <div className="profile-name">{employee.full_name}</div>
           <div className="profile-badges">

@@ -1,15 +1,50 @@
 :root {
-  --bg: #f4f5f7;
+  /* ——— Нейтральная шкала ——— */
+  --gray-50: #f8fafc;  --gray-100: #f1f5f9; --gray-200: #e5e7eb; --gray-300: #d1d5db;
+  --gray-400: #9ca3af; --gray-500: #6b7280; --gray-600: #4b5563; --gray-700: #374151;
+  --gray-800: #1f2937; --gray-900: #111827;
+
+  --bg: #f6f7f9;
   --card: #ffffff;
   --border: #e5e7eb;
   --text: #1f2937;
   --muted: #6b7280;
   --primary: #2563eb;
   --primary-dark: #1d4ed8;
+  --primary-soft: #eff4ff;
   --danger: #ef4444;
+
+  /* ——— Семантические цвета событий (фон-тинт + насыщенный текст) ——— */
+  --vacation-bg: #dbeafe; --vacation-fg: #1d4ed8; --vacation-solid: #60a5fa;
+  --sick-bg: #fce7f3;     --sick-fg: #be185d;     --sick-solid: #f0abc0;
+  --absence-bg: #ede9fe;  --absence-fg: #6d28d9;  --absence-solid: #c4b5fd;
+  --meeting-bg: #e0e7ff;  --meeting-fg: #4338ca;
+  --success-bg: #dcfce7;  --success-fg: #166534;  --success: #16a34a;
+  --warn-bg: #fef3c7;     --warn-fg: #92400e;     --warn: #f59e0b;
+
+  /* ——— Радиусы ——— */
+  --radius-sm: 8px; --radius-md: 10px; --radius-lg: 14px; --radius-xl: 16px; --radius-pill: 999px;
+
+  /* ——— Тени (уровни глубины) ——— */
+  --shadow-1: 0 1px 2px rgba(16,24,40,0.06);
+  --shadow-2: 0 2px 8px rgba(16,24,40,0.08);
+  --shadow-3: 0 12px 28px rgba(16,24,40,0.14);
+  --shadow-pop: 0 20px 60px rgba(16,24,40,0.28);
+
+  /* ——— Типографика ——— */
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ring: 0 0 0 3px rgba(37,99,235,0.18);
 }
 
 * { box-sizing: border-box; }
+
+body, button, input, select, textarea { font-family: var(--font); }
+
+/* Видимый focus-ring по клавиатуре для всех интерактивных элементов */
+button:focus-visible, a:focus-visible, select:focus-visible,
+input:focus-visible, [tabindex]:focus-visible {
+  outline: none; box-shadow: var(--ring); border-radius: var(--radius-sm);
+}
 
 /* Единый вид выпадающих списков: убираем нативную стрелку, рисуем свою с отступом,
    чтобы она не упиралась в правый край. padding-right резервирует место под стрелку. */
@@ -21,10 +56,12 @@ select {
 }
 
 .container {
-  max-width: 980px;
+  max-width: 1040px;
   margin: 0 auto;
   padding: 24px 20px 60px;
   color: var(--text);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* ---- Topbar (фиксированная шапка) ---- */
@@ -41,7 +78,11 @@ select {
   z-index: 50;
   background: var(--bg);
 }
-.brand { font-size: 20px; font-weight: 700; }
+.brand { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; display: inline-flex; align-items: center; gap: 8px; }
+.brand::before {
+  content: ''; width: 24px; height: 24px; border-radius: 7px; flex: 0 0 auto;
+  background: linear-gradient(135deg, var(--primary), #7c3aed);
+}
 .userbox { display: flex; align-items: center; gap: 12px; }
 .whoami { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
 .role-chip {
@@ -86,16 +127,28 @@ button { font-family: inherit; }
 }
 
 /* ---- Sections ---- */
-.section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 20px 0 12px; }
-.section-title { font-size: 18px; margin: 20px 0 12px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; margin: 24px 0 16px; gap: 12px; flex-wrap: wrap; }
+.section-head .section-title { margin: 0; }
+.section-title { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: 24px 0 16px; }
 .muted { color: var(--muted); font-size: 14px; }
 
 .card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
 }
+
+/* ——— Полиш: плавность и появление ——— */
+.btn-ghost, .btn-danger, .btn-confirm, .btn-cancel, .seg, .tab, .link-btn,
+.form button, .rec-form button, .stat, .kb-card, .tw-grp {
+  transition: background .14s ease, color .14s ease, box-shadow .14s ease, border-color .14s ease, transform .05s ease;
+}
+.modal-overlay { animation: fade-in .14s ease-out; }
+.modal { animation: modal-in .17s cubic-bezier(.2,.7,.3,1); }
+@keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes modal-in { from { opacity: 0; transform: translateY(10px) scale(.98) } to { opacity: 1; transform: none } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* ---- Add form ---- */
 .form {
@@ -263,13 +316,13 @@ details summary { user-select: none; }
 }
 /* Единая палитра типов событий — чтобы цвет бейджа под именем совпадал с календарём.
    Идёт ПОСЛЕ .status-now, поэтому перекрывает его базовый жёлтый у бейджа-статуса. */
-.kind-vacation { background: #60a5fa; color: #fff; }
-.kind-sick { background: #f0abc0; color: #6b1f3a; }
-.kind-absence { background: #c4b5fd; color: #332066; }
-.kind-meeting { background: #c7d2fe; color: #3730a3; }
-.kind-term { background: #e5e7eb; color: #4b5563; }
-.kind-new { background: #dcfce7; color: #166534; }
-.kind-new-text { color: #166534; font-weight: 600; }
+.kind-vacation { background: var(--vacation-bg); color: var(--vacation-fg); }
+.kind-sick { background: var(--sick-bg); color: var(--sick-fg); }
+.kind-absence { background: var(--absence-bg); color: var(--absence-fg); }
+.kind-meeting { background: var(--meeting-bg); color: var(--meeting-fg); }
+.kind-term { background: var(--gray-200); color: var(--gray-600); }
+.kind-new { background: var(--success-bg); color: var(--success-fg); }
+.kind-new-text { color: var(--success-fg); font-weight: 600; }
 .profile-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .tw-new { margin-left: 4px; font-size: 12px; cursor: help; }
 

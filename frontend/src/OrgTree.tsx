@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Employee, Team, Vacancy } from './types'
 import { onProbation, probationEndStr } from './probation'
+import { avatarColor } from './avatar'
 
 // Значок «новый сотрудник на адаптации» (испытательный срок).
 const NewBadge = ({ e }: { e: Employee }) =>
@@ -94,7 +95,7 @@ function OrgTree({
   const EmpLeaf = ({ e, lead, hidePos }: { e: Employee; lead?: boolean; hidePos?: boolean }) => (
     <li className="tw-li tw-leaf" draggable onDragStart={dragStart(e)}>
       <div className="tw-row">
-        <span className="tw-ava" aria-hidden>{initials(e.full_name)}</span>
+        <span className="tw-ava" aria-hidden style={avatarColor(e.full_name)}>{initials(e.full_name)}</span>
         <button className="link-btn" onClick={() => onEmployeeClick(e.id)}>{e.full_name}</button>
         <NewBadge e={e} />
         {lead
