@@ -16,6 +16,8 @@ from .users import router as users_router
 from .teams import router as teams_router
 from .recruitment import router as recruitment_router
 from .employees import router as employees_router
+from .vacations import router as vacations_router
+from .documents import router as documents_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("hrm")
@@ -58,6 +60,8 @@ app.include_router(users_router)
 app.include_router(teams_router)
 app.include_router(recruitment_router)
 app.include_router(employees_router)
+app.include_router(vacations_router)
+app.include_router(documents_router)
 
 # Раздача загруженных фото (/uploads -> проксируется как /api/uploads).
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")

@@ -7,11 +7,27 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from .database import get_session
-from .models import Team, TeamRead, Employee, EmployeeRead, User
-from .auth import get_current_user
+from .models import Team, TeamCreate, TeamRead, Employee, EmployeeRead, User, Role
+from .auth import get_current_user, require_role
 
 
 router = APIRouter(prefix="/teams", tags=["teams"])
+
+
+# Создание команды (и, при необходимости, нового отдела). Только HR.
+@router.post("", response_model=TeamRead, status_code=201)
+def create_team(
+    data: TeamCreate,
+    session: Session = Depends(get_session),
+    _: User = Depends(require_role(Role.hr)),
+):
+    if session.exec(select(Team).where(Team.name == data.name)).first():
+        raise HTTPException(status_code=400, detail="Команда с таким названием уже есть")
+    team = Team.model_validate(data)
+    session.add(team)
+    session.commit()
+    session.refresh(team)
+    return team
 
 
 # Детальный ответ: команда + её лид + состав.

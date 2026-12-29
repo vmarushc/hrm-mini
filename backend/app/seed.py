@@ -10,11 +10,23 @@
 import random
 from datetime import date, timedelta
 
-from sqlalchemy import delete
+from datetime import datetime
+from sqlalchemy import delete, text
 from sqlmodel import SQLModel, Session, select
 
 from .database import engine
-from .models import Employee, EmploymentStatus, Team, User, Role, Vacancy, Candidate
+from .models import (
+    Employee, EmploymentStatus, Team, User, Role, Vacancy, VacancyStage, Candidate,
+    Meeting, VacationRequest, VacationStatus, LeaveKind, Document, DocKind,
+)
+
+EQUIPMENT = ["MacBook Pro 16\"", "Dell UltraSharp 27\"", "Клавиатура Keychron",
+             "Гарнитура", "Док-станция", "iPhone 15"]
+
+MEETING_TITLES = [
+    "Дейли", "1:1 с руководителем", "Планирование спринта", "Ревью кода",
+    "Созвон с заказчиком", "Ретро команды", "Синк по проекту", "Интервью кандидата",
+]
 from .security import hash_password
 
 
@@ -85,10 +97,17 @@ def _run():
 
     # Схему НЕ дропаем (ей управляет Alembic); на пустой БД создаём идемпотентно.
     SQLModel.metadata.create_all(engine)
-    # Чистим данные (в порядке, безопасном для внешних ключей).
+    # Чистим данные. На Postgres — TRUNCATE ... RESTART IDENTITY (сброс ID с 1),
+    # на остальных (SQLite) — обычное удаление строк.
     with Session(engine) as cleanup:
-        for model in (Candidate, Vacancy, User, Employee, Team):
-            cleanup.execute(delete(model))
+        if engine.dialect.name == "postgresql":
+            cleanup.execute(text(
+                'TRUNCATE team, employee, "user", vacancy, candidate, meeting, '
+                'vacationrequest, document RESTART IDENTITY CASCADE'
+            ))
+        else:
+            for model in (Candidate, Vacancy, Meeting, VacationRequest, Document, User, Employee, Team):
+                cleanup.execute(delete(model))
         cleanup.commit()
 
     used_emails: set[str] = set()
@@ -132,6 +151,8 @@ def _run():
             work_phone="+7 900 000-00-01",
             personal_phone="+7 900 000-00-02",
             messenger="@vseverov",
+            desk="A-1",
+            equipment='MacBook Pro 16", Dell UltraSharp 27"',
         )
         session.add(ceo)
         session.commit()
@@ -153,9 +174,17 @@ def _run():
                 is_lead = (i == 0)  # первый в команде — тим-лид
                 grade = "Lead" if is_lead else rng.choice(GRADES)
 
+                # HR-лида фиксируем (стабильный демо-логин), остальных — по генератору.
+                if team_name == "People" and is_lead:
+                    first, last = "Артём", "Волков"
+                    email = "artem.volkov@northbyte.io"
+                    used_emails.add(email)
+                else:
+                    email = make_email(first, last)
+
                 emp = Employee(
                     full_name=f"{first} {last}",
-                    email=make_email(first, last),
+                    email=email,
                     position=f"{team_name} Lead" if is_lead else position,
                     department=dept,
                     team_id=team.id,
@@ -168,6 +197,8 @@ def _run():
                     personal_phone=phone(),
                     messenger=messenger_for(first, last),
                     project=team_project,
+                    desk=f"{rng.choice('ABCD')}-{rng.randint(1, 60)}",
+                    equipment=", ".join(rng.sample(EQUIPMENT, 2)),
                 )
                 session.add(emp)
                 session.commit()
@@ -195,6 +226,12 @@ def _run():
         lead_ids = {t.lead_id for t in session.exec(select(Team)).all()}
 
         all_emps = session.exec(select(Employee)).all()
+        # Несколько недавних наймов — чтобы в демо были сотрудники на адаптации (испыт. срок).
+        recent_hires = [e for e in all_emps if e.id != ceo.id and e.id not in lead_ids][:4]
+        for i, emp in enumerate(recent_hires):
+            emp.hire_date = date.today() - timedelta(days=12 + i * 18)
+            session.add(emp)
+        session.commit()
         for emp in all_emps:
             if emp.id == ceo.id:
                 role = Role.hr
@@ -244,12 +281,96 @@ def _run():
         def team_id_of(name):
             t = session.exec(select(Team).where(Team.name == name)).first()
             return t.id if t else None
-        for title, dept, team_name in [
-            ("Senior Backend Engineer", "Engineering", "Platform"),
-            ("Product Manager", "Product", "Product"),
-            ("QA Engineer", "QA", "QA"),
+        def lead_of(team_name):
+            t = session.exec(select(Team).where(Team.name == team_name)).first()
+            return t.lead_id if t else None
+        people_lead = lead_of("People")   # HR-лид — закрепим за ним часть заявок
+        S = VacancyStage
+        # Каждое место — отдельная заявка (карточка) со своей стадией.
+        for title, dept, team_name, grade, assignee, stages in [
+            ("Senior Backend Engineer", "Engineering", "Platform", "Senior", people_lead, [S.interviewing, S.sourcing]),
+            ("Product Manager", "Product", "Product", "Middle", people_lead, [S.sourcing]),
+            ("QA Engineer", "QA", "QA", "Junior", None, [S.request, S.request, S.ceo_approved]),
+            ("Frontend Engineer", "Engineering", "Platform", "Middle", None, [S.ceo_approved]),
+            ("Data Analyst", "Data", "Data", "Senior", people_lead, [S.offer]),
         ]:
-            session.add(Vacancy(title=title, department=dept, team_id=team_id_of(team_name)))
+            for stage in stages:
+                session.add(Vacancy(title=title, department=dept, team_id=team_id_of(team_name),
+                                    headcount=1, opened_by=lead_of(team_name), stage=stage,
+                                    grade=grade, assignee_id=assignee))
+        session.commit()
+
+        # 6) Встречи на эту неделю (пн–пт, 9:00–20:00 МСК, по часу).
+        today = date.today()
+        monday = today - timedelta(days=today.weekday())
+        for emp in all_emps:
+            for _ in range(rng.randint(2, 3)):
+                day = monday + timedelta(days=rng.randint(0, 4))
+                hour = rng.randint(9, 18)
+                start = datetime(day.year, day.month, day.day, hour, 0)
+                session.add(Meeting(
+                    employee_id=emp.id,
+                    title=rng.choice(MEETING_TITLES),
+                    starts_at=start,
+                    ends_at=start + timedelta(hours=1),
+                ))
+        session.commit()
+
+        # 7) Планируем отпуска для всех, кроме HR-лида (Артёма Волкова) — чтобы
+        #    под ним можно было демонстрировать подачу заявок на пустом календаре.
+        hr_lead_id = hr_team.lead_id
+        planned = [e for e in all_emps if e.id != hr_lead_id]
+        for i, emp in enumerate(planned):
+            length = rng.choice([14, 14, 14, 21, 28, 7, 10])
+            start = today + timedelta(days=rng.randint(-7, 330))
+            # Большинство одобрено; часть — на согласовании (очередь HR/руководителя).
+            if i % 23 == 5:
+                status = VacationStatus.pending_hr
+            elif i % 23 == 12:
+                status = VacationStatus.pending_manager
+            else:
+                status = VacationStatus.approved
+            session.add(VacationRequest(
+                employee_id=emp.id, start_date=start,
+                end_date=start + timedelta(days=length - 1), status=status,
+            ))
+        # Гарантируем, что кто-то в отпуске прямо сейчас (для статуса карточки).
+        if planned:
+            session.add(VacationRequest(
+                employee_id=planned[0].id, start_date=today - timedelta(days=3),
+                end_date=today + timedelta(days=10), status=VacationStatus.approved,
+            ))
+        # Больничные (kind=sick): один прямо сейчас, один завершённый — дни отпуска не тратят.
+        if len(planned) >= 3:
+            session.add(VacationRequest(
+                employee_id=planned[1].id, start_date=today - timedelta(days=1),
+                end_date=today + timedelta(days=4), status=VacationStatus.approved,
+                kind=LeaveKind.sick, sick_number="900 1234 5678",
+            ))
+            session.add(VacationRequest(
+                employee_id=planned[2].id, start_date=today - timedelta(days=40),
+                end_date=today - timedelta(days=33), status=VacationStatus.approved,
+                kind=LeaveKind.sick, sick_number="900 8765 4321",
+            ))
+        if len(planned) >= 4:
+            # Отсутствие (напр. командировка/без сохранения) прямо сейчас.
+            session.add(VacationRequest(
+                employee_id=planned[3].id, start_date=today,
+                end_date=today + timedelta(days=2), status=VacationStatus.approved,
+                kind=LeaveKind.absence,
+            ))
+        session.commit()
+
+        # 8) Документы на подпись (у HR-лида и ещё нескольких — для демо).
+        doc_specs = [
+            ("Трудовой договор", DocKind.electronic, False),
+            ("Доп. соглашение об индексации", DocKind.electronic, False),
+            ("Согласие на обработку ПДн", DocKind.office, False),
+            ("Политика ИБ (ознакомление)", DocKind.electronic, True),
+        ]
+        for emp_id in [hr_lead_id, *[e.id for e in planned[:5]]]:
+            for title, kind, signed in doc_specs:
+                session.add(Document(employee_id=emp_id, title=title, kind=kind, signed=signed))
         session.commit()
 
         # Итоговая сводка.

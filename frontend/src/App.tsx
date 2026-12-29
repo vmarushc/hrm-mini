@@ -9,6 +9,7 @@ import { getToken } from './api'
 import {
   ProfilePage, PeoplePage, EmployeePage, CreateEmployeePage,
   DepartmentPage, OrgPage, RecruitmentPage, VacationsPage, ReviewsPage,
+  NotificationsPage,
 } from './pages'
 
 function AppRoutes() {
@@ -20,6 +21,7 @@ function AppRoutes() {
       <Route element={<Layout />}>
         <Route index element={<Navigate to="/profile" replace />} />
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="notifications" element={<NotificationsPage />} />
         <Route path="employees" element={<PeoplePage />} />
         <Route path="employees/new" element={<CreateEmployeePage />} />
         <Route path="employees/:id" element={<EmployeePage />} />

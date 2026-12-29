@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react'
 import { apiGet, clearToken, UnauthorizedError } from './api'
-import type { Me, Employee, Team, Options } from './types'
+import type { Me, Employee, Team, Options, Document } from './types'
 
 const uniq = (arr: (string | null)[]) =>
   [...new Set(arr.filter((x): x is string => !!x))].sort()
@@ -14,8 +14,12 @@ interface DataState {
   options: Options
   loading: boolean
   error: string | null
+  pendingVacCount: number
+  pendingDocsCount: number
   reload: () => Promise<void>
   loadTerminated: () => Promise<void>
+  refreshPending: () => Promise<void>
+  refreshDocs: () => Promise<void>
   logout: () => void
 }
 
@@ -35,19 +39,38 @@ export function DataProvider({ onLogout, children }: { onLogout: () => void; chi
   const [teams, setTeams] = useState<Record<number, string>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [pendingVacCount, setPendingVacCount] = useState(0)
+  const [pendingDocsCount, setPendingDocsCount] = useState(0)
 
   const logout = useCallback(() => { clearToken(); onLogout() }, [onLogout])
+
+  const refreshPending = useCallback(async () => {
+    try {
+      const list = await apiGet<unknown[]>('/vacations/pending')
+      setPendingVacCount(list.length)
+    } catch { /* не approver / недоступно */ }
+  }, [])
+
+  const refreshDocs = useCallback(async () => {
+    try {
+      const docs = await apiGet<Document[]>('/documents/my')
+      setPendingDocsCount(docs.filter((d) => !d.signed).length)
+    } catch { /* нет документов / недоступно */ }
+  }, [])
 
   const reload = useCallback(async () => {
     setLoading(true)
     try {
-      setMe(await apiGet<Me>('/auth/me'))
+      const meData = await apiGet<Me>('/auth/me')
+      setMe(meData)
       setEmployees(await apiGet<Employee[]>('/employees'))
       try {
         const list = await apiGet<Team[]>('/teams')
         setTeamList(list)
         setTeams(Object.fromEntries(list.map((t) => [t.id, t.name])))
       } catch { /* нет доступа к командам — не критично */ }
+      if (meData.role === 'hr' || meData.role === 'manager') await refreshPending()
+      await refreshDocs()
       setError(null)
     } catch (e) {
       if (e instanceof UnauthorizedError) logout()
@@ -76,7 +99,8 @@ export function DataProvider({ onLogout, children }: { onLogout: () => void; chi
 
   const value: DataState = {
     me, employees, terminated, teams, teamList, options, loading, error,
-    reload, loadTerminated, logout,
+    pendingVacCount, pendingDocsCount, reload, loadTerminated,
+    refreshPending, refreshDocs, logout,
   }
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
 }

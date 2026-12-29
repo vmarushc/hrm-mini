@@ -7,10 +7,10 @@ const ROLE_LABEL: Record<string, string> = { hr: 'HR', manager: 'Руковод�
 const tabClass = ({ isActive }: { isActive: boolean }) => (isActive ? 'tab active' : 'tab')
 
 function Layout() {
-  const { me, error, logout } = useData()
+  const { me, error, logout, pendingVacCount, pendingDocsCount } = useData()
   const [changing, setChanging] = useState(false)
   const isHR = me?.role === 'hr'
-  const showTabs = isHR || me?.role === 'manager'
+  const isStaff = isHR || me?.role === 'manager'   // видят список сотрудников
 
   return (
     <div className="container">
@@ -27,16 +27,19 @@ function Layout() {
         </div>
       </header>
 
-      {showTabs && (
-        <nav className="tabs">
-          <NavLink to="/profile" className={tabClass}>Моя карточка</NavLink>
-          <NavLink to="/employees" className={tabClass}>Сотрудники</NavLink>
-          {isHR && <NavLink to="/org" className={tabClass}>Оргструктура</NavLink>}
-          {isHR && <NavLink to="/recruitment" className={tabClass}>Найм</NavLink>}
-          <NavLink to="/vacations" className={tabClass}>Отпуска</NavLink>
-          <NavLink to="/reviews" className={tabClass}>Ревью</NavLink>
-        </nav>
-      )}
+      <nav className="tabs">
+        <NavLink to="/profile" className={tabClass}>Моя карточка</NavLink>
+        <NavLink to="/notifications" className={tabClass}>
+          Мои подписи{pendingDocsCount > 0 && <span className="tab-badge">{pendingDocsCount}</span>}
+        </NavLink>
+        {isStaff && <NavLink to="/employees" className={tabClass}>Сотрудники</NavLink>}
+        {isHR && <NavLink to="/org" className={tabClass}>Оргструктура</NavLink>}
+        {isHR && <NavLink to="/recruitment" className={tabClass}>Найм</NavLink>}
+        <NavLink to="/vacations" className={tabClass}>
+          Отпуска{isStaff && pendingVacCount > 0 && <span className="tab-badge">{pendingVacCount}</span>}
+        </NavLink>
+        {isStaff && <NavLink to="/reviews" className={tabClass}>Ревью</NavLink>}
+      </nav>
 
       {error && <p className="error">{error}</p>}
 
