@@ -39,6 +39,7 @@ class EmployeeBase(SQLModel):
 class Employee(EmployeeBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     status: EmploymentStatus = Field(default=EmploymentStatus.active)
+    terminated_at: Optional[date] = None   # дата увольнения (для бывших сотрудников)
 
 
 # Тело POST /employees: без id (его выдаёт база), все поля обязательны.
@@ -50,6 +51,7 @@ class EmployeeCreate(EmployeeBase):
 class EmployeeRead(EmployeeBase):
     id: int
     status: EmploymentStatus
+    terminated_at: Optional[date] = None
     manager_name: Optional[str] = None     # имя прямого руководителя (вычисляется)
     current_status: Optional[str] = None   # "В отпуске до…" / "На встрече до…" (вычисляется)
 

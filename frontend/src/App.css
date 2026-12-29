@@ -64,7 +64,8 @@ select {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ---- Topbar (фиксированная шапка) ---- */
+/* ---- Шапка приложения: topbar + tabs липнут ОДНИМ блоком (без зазора) ---- */
+.appbar { position: sticky; top: 0; z-index: 50; background: var(--bg); }
 .topbar {
   display: flex;
   justify-content: space-between;
@@ -73,9 +74,6 @@ select {
   gap: 12px;
   padding: 14px 0 12px;
   border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  z-index: 50;
   background: var(--bg);
 }
 .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; display: inline-flex; align-items: center; gap: 8px; }
@@ -107,9 +105,9 @@ button { font-family: inherit; }
 
 /* ---- Tabs (липнут под шапкой) ---- */
 .tabs {
-  display: flex; gap: 4px; margin: 0 0 8px; padding-top: 12px;
+  display: flex; gap: 4px; margin: 0; padding-top: 12px;
   border-bottom: 1px solid var(--border);
-  position: sticky; top: 61px; z-index: 49; background: var(--bg);
+  background: var(--bg);
 }
 .tab {
   padding: 9px 18px; border: none; background: none; cursor: pointer;
@@ -282,13 +280,18 @@ details summary { user-select: none; }
   background: var(--primary); color: #fff; font-size: 14px; cursor: pointer;
 }
 .toolbar > button:not(.btn-ghost):not(.seg):hover { background: var(--primary-dark); }
-.seg {
-  padding: 7px 14px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer;
-  font-size: 13px; color: var(--muted);
+/* Segmented control: трек-контейнер + белый активный чип (iOS/Notion-стиль) */
+.toolbar:has(> .seg), .kind-seg {
+  display: inline-flex; gap: 2px; background: var(--gray-100);
+  border: 1px solid var(--border); border-radius: var(--radius-md); padding: 3px; flex-wrap: nowrap;
 }
-.seg:first-of-type { border-radius: 8px 0 0 8px; }
-.seg:last-of-type { border-radius: 0 8px 8px 0; border-left: none; }
-.seg.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.seg {
+  padding: 6px 14px; border: none; background: none; cursor: pointer;
+  font-size: 13px; color: var(--muted); font-weight: 500;
+  border-radius: calc(var(--radius-md) - 4px); white-space: nowrap;
+}
+.seg:hover { color: var(--text); }
+.seg.active { background: var(--card); color: var(--text); box-shadow: var(--shadow-1); font-weight: 600; }
 
 /* ---- Edit grid in card ---- */
 .card-title { margin: 0 0 14px; font-size: 17px; }

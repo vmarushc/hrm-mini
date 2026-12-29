@@ -22,6 +22,7 @@ export interface Employee {
   desk: string | null
   equipment: string | null
   status: EmploymentStatus
+  terminated_at: string | null
 }
 
 export interface Document {

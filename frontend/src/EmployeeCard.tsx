@@ -34,6 +34,10 @@ export function formatTenure(hire: string): string {
   return parts.join(' ')
 }
 
+// Добавить текущее значение в список опций, если его там нет (чтобы select его показал).
+const withCurrent = (list: string[], val: string) =>
+  val && !list.includes(val) ? [val, ...list] : list
+
 type Form = Record<string, string>
 
 const EMPTY: Form = {
@@ -127,9 +131,24 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
         <div className="edit-grid">
           <Field label="ФИО"><input value={form.full_name} onChange={(e) => set('full_name', e.target.value)} required /></Field>
           <Field label="Email"><input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} required /></Field>
-          <Field label="Должность"><input list="opt-positions" value={form.position} onChange={(e) => set('position', e.target.value)} required /></Field>
-          <Field label="Отдел"><input list="opt-departments" value={form.department} onChange={(e) => set('department', e.target.value)} required /></Field>
-          <Field label="Проект"><input list="opt-projects" value={form.project} onChange={(e) => set('project', e.target.value)} /></Field>
+          <Field label="Должность">
+            <select value={form.position} onChange={(e) => set('position', e.target.value)} required>
+              <option value="">— выберите —</option>
+              {withCurrent(options.positions, form.position).map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          </Field>
+          <Field label="Отдел">
+            <select value={form.department} onChange={(e) => set('department', e.target.value)} required>
+              <option value="">— выберите —</option>
+              {withCurrent(options.departments, form.department).map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          </Field>
+          <Field label="Проект">
+            <select value={form.project} onChange={(e) => set('project', e.target.value)}>
+              <option value="">— нет —</option>
+              {withCurrent(options.projects, form.project).map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          </Field>
           <Field label="Команда">
             <select value={form.team_id} onChange={(e) => set('team_id', e.target.value)}>
               <option value="">— нет —</option>
@@ -158,10 +177,6 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
           </Field>
           {!createMode && <Field label="Фото"><input type="file" accept="image/*" onChange={uploadPhoto} /></Field>}
         </div>
-
-        <datalist id="opt-positions">{options.positions.map((x) => <option key={x} value={x} />)}</datalist>
-        <datalist id="opt-departments">{options.departments.map((x) => <option key={x} value={x} />)}</datalist>
-        <datalist id="opt-projects">{options.projects.map((x) => <option key={x} value={x} />)}</datalist>
 
         {error && <p className="error">{error}</p>}
         <div className="modal-actions">
@@ -223,6 +238,9 @@ function EmployeeCard({ employee, canEdit, teamName, options, createMode = false
   ]
   if (onProbation(employee)) {
     rows.push(['Адаптация', <span className="kind-new-text">до {probationEndStr(employee.hire_date!)}</span>])
+  }
+  if (employee.status === 'terminated' && employee.terminated_at) {
+    rows.push(['Дата увольнения', employee.terminated_at])
   }
   if (employee.salary != null) {
     rows.splice(6, 0, ['Зарплата',

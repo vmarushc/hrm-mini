@@ -14,6 +14,7 @@ function Layout() {
 
   return (
     <div className="container">
+      <div className="appbar">
       <header className="topbar">
         <div className="brand">Mini HRM</div>
         <div className="userbox">
@@ -40,6 +41,7 @@ function Layout() {
         </NavLink>
         {isStaff && <NavLink to="/reviews" className={tabClass}>Ревью</NavLink>}
       </nav>
+      </div>
 
       {error && <p className="error">{error}</p>}
 
