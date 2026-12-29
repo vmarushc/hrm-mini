@@ -629,3 +629,35 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   padding-right: 32px;
 }
 .kb-assignee select { padding-right: 26px; background-position: right 7px center; }
+
+/* ---- Мобильная версия ---- */
+@media (max-width: 640px) {
+  .container { padding: 14px 12px 40px; }
+
+  /* Шапка в столбик */
+  .topbar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .userbox { justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .whoami { font-size: 13px; }
+
+  /* Вкладки — горизонтальный скролл вместо переноса */
+  .tabs { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
+  .tab { white-space: nowrap; padding: 8px 12px; }
+
+  /* Секции и формы — в столбик */
+  .section-head { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .form { flex-direction: column; }
+  .form input, .form button { width: 100%; flex-basis: auto; }
+
+  /* Таблица компактнее (при необходимости скроллится по горизонтали) */
+  .table th, .table td { padding: 8px 10px; font-size: 13px; }
+
+  /* Карточка: поля в две строки (подпись сверху) */
+  .profile { padding: 18px; }
+  .profile-row { flex-direction: column; gap: 2px; padding: 8px 0; }
+  .profile-row dt { width: auto; }
+
+  /* Найм и модалки на всю ширину */
+  .rec-vacancies, .rec-candidates { flex: 1 1 100%; }
+  .modal { max-width: 100%; }
+  .modal-overlay { padding: 16px 8px; }
+}
