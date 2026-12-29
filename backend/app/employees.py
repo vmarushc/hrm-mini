@@ -3,6 +3,7 @@
 import logging
 import os
 import shutil
+from datetime import date
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
@@ -153,6 +154,13 @@ def update_employee(
         update_fields.pop("salary", None)   # зарплату меняет только HR
     for key, value in update_fields.items():
         setattr(employee, key, value)
+
+    # Дата увольнения проставляется/снимается автоматически при смене статуса.
+    if "status" in update_fields:
+        if employee.status == EmploymentStatus.terminated and employee.terminated_at is None:
+            employee.terminated_at = date.today()
+        elif employee.status == EmploymentStatus.active:
+            employee.terminated_at = None
 
     session.add(employee)
     session.commit()
