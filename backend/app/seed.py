@@ -270,6 +270,7 @@ def _run():
                 salary=salary_for(grade),
                 hire_date=random_hire_date(),
                 status=EmploymentStatus.terminated,
+                terminated_at=date.today() - timedelta(days=rng.randint(30, 600)),
                 work_phone=phone(),
                 personal_phone=phone(),
                 messenger=messenger_for(first, last),
